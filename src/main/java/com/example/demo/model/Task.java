@@ -1,0 +1,22 @@
+package com.example.demo.model;
+
+import jakarta.persistence.*;
+import lombok.Data;
+
+import java.time.LocalDate;
+
+@Entity
+@Table(name = "tasks")
+@Data
+
+public class Task{
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private long id;
+    private String title;
+    private String status;
+    private LocalDate deadline;
+    private String pullRequestUrl;
+    private boolean reviewRequested;
+    private String reviewer;
+}
