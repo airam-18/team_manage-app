@@ -19,4 +19,9 @@ public class Task{
     private String pullRequestUrl;
     private boolean reviewRequested;
     private String reviewer;
+    private Long projectId;
+    private Integer githubNumber;
+    private String kind;
+    private String assigneeLogin;
+    private String githubUrl;
 }

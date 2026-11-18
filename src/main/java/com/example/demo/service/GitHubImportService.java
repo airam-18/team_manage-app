@@ -1,0 +1,137 @@
+package com.example.demo.service;
+
+import com.example.demo.model.Project;
+import com.example.demo.model.ProjectMember;
+import com.example.demo.model.Task;
+import com.example.demo.model.User;
+import com.example.demo.repository.ProjectMemberRepository;
+import com.example.demo.repository.ProjectRepository;
+import com.example.demo.repository.TaskRepository;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.client.RestClient;
+import org.springframework.web.client.RestClientResponseException;
+import org.springframework.web.server.ResponseStatusException;
+import tools.jackson.databind.JsonNode;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/** Imports repository collaborators, issues and pull requests using the signed-in user's GitHub token. */
+@Service
+public class GitHubImportService {
+
+    private static final int MAX_PAGES = 5;
+
+    public record ImportResult(int members, int issues, int pullRequests) {}
+
+    private final ProjectRepository projects;
+    private final TaskRepository tasks;
+    private final ProjectMemberRepository members;
+
+    public GitHubImportService(ProjectRepository projects, TaskRepository tasks, ProjectMemberRepository members) {
+        this.projects = projects;
+        this.tasks = tasks;
+        this.members = members;
+    }
+
+    public List<String> listRepos(User user) {
+        List<String> names = new ArrayList<>();
+        for (JsonNode r : getPages(client(user), "/user/repos?per_page=100&sort=updated")) {
+            names.add(r.path("full_name").asString());
+        }
+        return names;
+    }
+
+    @Transactional
+    public ImportResult importProject(Long projectId, User user) {
+        Project project = projects.findById(projectId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Project not found"));
+        String repo = project.getGithubRepo();
+        if (repo == null || !repo.matches("[\\w.-]+/[\\w.-]+")) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Project has no connected repository");
+        }
+        RestClient gh = client(user);
+
+        int memberCount = 0;
+        for (JsonNode c : getPages(gh, "/repos/" + repo + "/collaborators?per_page=100")) {
+            String login = c.path("login").asString();
+            ProjectMember m = members.findByProjectIdAndLogin(projectId, login).orElseGet(ProjectMember::new);
+            m.setProjectId(projectId);
+            m.setLogin(login);
+            m.setAvatarUrl(c.path("avatar_url").asString(null));
+            members.save(m);
+            memberCount++;
+        }
+
+        int issueCount = 0;
+        for (JsonNode i : getPages(gh, "/repos/" + repo + "/issues?state=all&per_page=100")) {
+            if (i.has("pull_request")) continue;
+            Task t = upsert(projectId, "ISSUE", i.path("number").asInt());
+            t.setTitle(i.path("title").asString());
+            t.setGithubUrl(i.path("html_url").asString());
+            t.setAssigneeLogin(i.path("assignee").path("login").asString(null));
+            boolean open = "open".equals(i.path("state").asString());
+            t.setStatus(!open ? "DONE" : t.getAssigneeLogin() != null ? "IN_PROGRESS" : "TODO");
+            tasks.save(t);
+            issueCount++;
+        }
+
+        int prCount = 0;
+        for (JsonNode p : getPages(gh, "/repos/" + repo + "/pulls?state=all&per_page=100")) {
+            Task t = upsert(projectId, "PULL_REQUEST", p.path("number").asInt());
+            t.setTitle(p.path("title").asString());
+            t.setGithubUrl(p.path("html_url").asString());
+            t.setPullRequestUrl(p.path("html_url").asString());
+            t.setAssigneeLogin(p.path("user").path("login").asString(null));
+            boolean open = "open".equals(p.path("state").asString());
+            boolean merged = p.hasNonNull("merged_at");
+            t.setStatus(open ? "IN_REVIEW" : merged ? "DONE" : "IN_PROGRESS");
+            if (open && p.path("requested_reviewers").size() > 0) {
+                t.setReviewRequested(true);
+                t.setReviewer(p.path("requested_reviewers").get(0).path("login").asString());
+            }
+            tasks.save(t);
+            prCount++;
+        }
+        return new ImportResult(memberCount, issueCount, prCount);
+    }
+
+    private Task upsert(Long projectId, String kind, int number) {
+        return tasks.findByProjectIdAndKindAndGithubNumber(projectId, kind, number).orElseGet(() -> {
+            Task t = new Task();
+            t.setProjectId(projectId);
+            t.setKind(kind);
+            t.setGithubNumber(number);
+            return t;
+        });
+    }
+
+    private RestClient client(User user) {
+        if (user.getGithubToken() == null) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "No GitHub token; sign in again");
+        }
+        return RestClient.builder()
+                .baseUrl("https://api.github.com")
+                .defaultHeader("Authorization", "Bearer " + user.getGithubToken())
+                .defaultHeader("Accept", "application/vnd.github+json")
+                .defaultHeader("X-GitHub-Api-Version", "2022-11-28")
+                .build();
+    }
+
+    private List<JsonNode> getPages(RestClient gh, String path) {
+        List<JsonNode> all = new ArrayList<>();
+        try {
+            for (int page = 1; page <= MAX_PAGES; page++) {
+                JsonNode body = gh.get().uri(path + "&page=" + page).retrieve().body(JsonNode.class);
+                if (body == null || body.size() == 0) break;
+                body.forEach(all::add);
+                if (body.size() < 100) break;
+            }
+        } catch (RestClientResponseException e) {
+            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "GitHub API error: " + e.getStatusCode());
+        }
+        return all;
+    }
+}
