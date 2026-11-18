@@ -4,7 +4,9 @@ import com.example.demo.model.Project;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.stereotype.Repository;
 
+import java.util.Optional;
+
 @Repository
 public interface ProjectRepository extends JpaRepository<Project, Long> {
-    // Spring Data JPA gives you findAll(), save(), findById(), deleteById() automatically!
+    Optional<Project> findByGithubRepo(String githubRepo);
 }

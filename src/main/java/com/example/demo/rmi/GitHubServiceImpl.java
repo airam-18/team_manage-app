@@ -79,6 +79,14 @@ public class GitHubServiceImpl extends UnicastRemoteObject implements GitHubServ
         tasks.save(t);
     }
 
+    /** Used by the webhook controller (not exposed over RMI). Returns how many tasks were updated. */
+    public int updateStatusByPullRequest(String pullRequestUrl, String status) {
+        var linked = tasks.findByPullRequestUrl(pullRequestUrl);
+        linked.forEach(t -> t.setStatus(status));
+        tasks.saveAll(linked);
+        return linked.size();
+    }
+
     @Override
     public void linkPullRequest(long taskId, String pullRequestUrl) throws RemoteException {
         Task t = task(taskId);
