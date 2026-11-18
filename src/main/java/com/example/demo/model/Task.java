@@ -20,6 +20,7 @@ public class Task{
     private boolean reviewRequested;
     private String reviewer;
     private String reviewState;
+        private LocalDate lastReminderOn;
     private Long projectId;
     private Integer githubNumber;
     private String kind;
