@@ -2,6 +2,7 @@ package com.example.demo.controller;
 
 import com.example.demo.model.Project;
 import com.example.demo.repository.ProjectRepository;
+import com.example.demo.repository.TaskRepository;
 import com.example.demo.rmi.GitHubServiceImpl;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -22,11 +23,13 @@ import java.util.Map;
 public class GitHubWebhookController {
 
     private final ProjectRepository projects;
+    private final TaskRepository tasks;
     private final GitHubServiceImpl github;
     private final ObjectMapper mapper;
 
-    public GitHubWebhookController(ProjectRepository projects, GitHubServiceImpl github, ObjectMapper mapper) {
+    public GitHubWebhookController(ProjectRepository projects, TaskRepository tasks, GitHubServiceImpl github, ObjectMapper mapper) {
         this.projects = projects;
+        this.tasks = tasks;
         this.github = github;
         this.mapper = mapper;
     }
@@ -54,6 +57,9 @@ public class GitHubWebhookController {
         if ("ping".equals(event)) {
             return respond(HttpStatus.OK, "pong");
         }
+        if ("pull_request_review".equals(event)) {
+            return handleReview(json);
+        }
         if (!"pull_request".equals(event)) {
             return respond(HttpStatus.ACCEPTED, "ignored event");
         }
@@ -73,6 +79,27 @@ public class GitHubWebhookController {
 
         int updated = github.updateStatusByPullRequest(url, status);
         return respond(HttpStatus.OK, updated == 0 ? "no linked task" : "status " + status);
+    }
+
+    private ResponseEntity<Map<String, String>> handleReview(JsonNode json) {
+        if (!"submitted".equals(json.path("action").asString(""))) {
+            return respond(HttpStatus.ACCEPTED, "ignored action");
+        }
+        String state = switch (json.path("review").path("state").asString("").toLowerCase()) {
+            case "approved" -> "APPROVED";
+            case "changes_requested" -> "CHANGES_REQUESTED";
+            case "commented" -> "COMMENTED";
+            default -> null;
+        };
+        if (state == null) {
+            return respond(HttpStatus.ACCEPTED, "ignored review state");
+        }
+        var linked = tasks.findByPullRequestUrl(json.path("pull_request").path("html_url").asString(""));
+        linked.forEach(t -> {
+            ReviewController.applyState(t, state);
+            tasks.save(t);
+        });
+        return respond(HttpStatus.OK, linked.isEmpty() ? "no linked task" : "review " + state);
     }
 
     private static ResponseEntity<Map<String, String>> respond(HttpStatus code, String message) {

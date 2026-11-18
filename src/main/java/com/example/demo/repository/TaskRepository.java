@@ -9,5 +9,6 @@ import java.util.Optional;
 public interface TaskRepository extends JpaRepository<Task, Long> {
     List<Task> findByPullRequestUrl(String pullRequestUrl);
     List<Task> findByProjectId(Long projectId);
+    List<Task> findByReviewerAndReviewRequestedTrue(String reviewer);
     Optional<Task> findByProjectIdAndKindAndGithubNumber(Long projectId, String kind, Integer githubNumber);
 }
