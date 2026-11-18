@@ -111,7 +111,7 @@ public class ReviewController {
         return t;
     }
 
-    @PostMapping("/tasks/{id}/review")
+    @PostMapping("/tasks/{id}/review-decision")
     public Task submitReview(@AuthenticationPrincipal OAuth2User principal, @PathVariable Long id,
                              @RequestBody ReviewDecision req) {
         User me = current(principal);
