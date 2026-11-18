@@ -1,5 +1,6 @@
 package com.example.demo.model;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.persistence.*;
 import lombok.Data;
 
@@ -10,10 +11,19 @@ public class User {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
 
-    private long ID;
-    private String Username;
-    private String Password;
-    private String Email;
-    private String Role;
+    @Column(unique = true)
+    private Long githubId;
+
+    private String login;
+    private String name;
+    private String email;
+    private String avatarUrl;
+
+    @Enumerated(EnumType.STRING)
+    private Role role = Role.DEVELOPER;
+
+    @JsonIgnore
+    private String githubToken;
 }
