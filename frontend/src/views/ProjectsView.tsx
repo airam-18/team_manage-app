@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
-import { api, type Project } from '../api'
+import { api, type ProjectDetails as Project } from '../api'
+import ProjectDetail from './ProjectDetail'
 
 interface ImportResult { members: number; issues: number; pullRequests: number }
 
@@ -10,6 +11,7 @@ export default function ProjectsView({ canManage }: { canManage: boolean }) {
   const [repo, setRepo] = useState('')
   const [secret, setSecret] = useState('')
   const [result, setResult] = useState<string>('')
+  const [selected, setSelected] = useState<number | null>(null)
 
   const projects = useQuery({ queryKey: ['projects'], queryFn: () => api.get<Project[]>('/api/projects') })
   const repos = useQuery({
@@ -40,6 +42,8 @@ export default function ProjectsView({ canManage }: { canManage: boolean }) {
     onError,
   })
 
+  const selectedProject = projects.data?.find((p) => p.id === selected)
+
   if (projects.isLoading) return <p>Loading…</p>
 
   return (
@@ -49,7 +53,7 @@ export default function ProjectsView({ canManage }: { canManage: boolean }) {
         <tbody>
           {projects.data?.map((p) => (
             <tr key={p.id}>
-              <td>{p.name}</td>
+              <td><button className="link" onClick={() => setSelected(p.id)}>{p.name}</button></td>
               <td className={p.githubRepo ? 'ok' : 'no'}>{p.githubRepo ?? 'Not connected'}</td>
               <td>
                 {canManage && (
@@ -72,6 +76,7 @@ export default function ProjectsView({ canManage }: { canManage: boolean }) {
         </tbody>
       </table>
       {result && <p className="ok">{result}</p>}
+      {selectedProject && <ProjectDetail key={selectedProject.id} project={selectedProject} canManage={canManage} />}
 
       {canManage ? (
         <>

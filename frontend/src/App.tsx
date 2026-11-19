@@ -6,9 +6,10 @@ import MessagesView from './views/MessagesView'
 import MyWorkView from './views/MyWorkView'
 import ProjectsView from './views/ProjectsView'
 import AdminView from './views/AdminView'
+import TeamsView from './views/TeamsView'
 import './App.css'
 
-type Tab = 'dashboard' | 'work' | 'messages' | 'projects' | 'admin'
+type Tab = 'dashboard' | 'work' | 'messages' | 'projects' | 'teams' | 'admin'
 
 export default function App() {
   const [tab, setTab] = useState<Tab>('dashboard')
@@ -45,6 +46,7 @@ export default function App() {
     ['work', 'My work'],
     ['messages', unread.data?.unread ? `Messages (${unread.data.unread})` : 'Messages'],
     ['projects', 'Projects'],
+    ['teams', 'Teams'],
   ]
   if (user.role === 'ADMIN') tabs.push(['admin', 'Users'])
 
@@ -71,6 +73,7 @@ export default function App() {
         {tab === 'work' && <MyWorkView me={user} />}
         {tab === 'messages' && <MessagesView me={user} />}
         {tab === 'projects' && <ProjectsView canManage={canManage} />}
+        {tab === 'teams' && <TeamsView canManage={canManage} />}
         {tab === 'admin' && <AdminView me={user} />}
       </main>
     </>

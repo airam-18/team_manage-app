@@ -13,6 +13,48 @@ export interface Project {
   githubRepo: string | null
 }
 
+export interface ProjectDetails extends Project {
+  description?: string | null
+  ownerLogin?: string | null
+  teamId?: number | null
+  startDate?: string | null
+  dueDate?: string | null
+}
+
+export interface ProjectMemberInfo {
+  id: number
+  login: string
+  avatarUrl: string | null
+  projectRole: Me['role']
+}
+
+export interface ActivityEvent {
+  id: number
+  actor: string | null
+  type: string
+  summary: string
+  createdAt: string
+}
+
+export interface ReviewRecord {
+  id: number
+  taskId: number
+  requestedBy: string | null
+  reviewer: string | null
+  state: string
+  comment: string | null
+  requestedAt: string
+  decidedAt: string | null
+}
+
+export interface Team {
+  id: number
+  name: string
+  description: string | null
+  leadLogin: string | null
+  members: string[]
+}
+
 export interface TaskItem {
   id: number
   projectId: number | null
@@ -104,6 +146,7 @@ export const api = {
   get: <T,>(path: string) => request<T>('GET', path),
   post: <T,>(path: string, body: unknown = {}) => request<T>('POST', path, body),
   put: <T,>(path: string, body: unknown) => request<T>('PUT', path, body),
+  del: <T,>(path: string) => request<T>('DELETE', path),
 }
 
 export const LOGIN_URL = '/oauth2/authorization/github'

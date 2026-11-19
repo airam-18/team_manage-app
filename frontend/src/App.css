@@ -31,3 +31,10 @@ input, select, textarea { font: inherit; padding: 0.3rem 0.5rem; border: 1px sol
 input.grow { flex: 1; min-width: 200px; }
 
 #root { width: auto; max-width: none; text-align: left; border-inline: none; }
+
+.detail { margin-top: 1.5rem; padding: 1rem; border: 1px solid #ddd; border-radius: 8px; }
+.feed { list-style: none; padding: 0; }
+.feed li { padding: 0.25rem 0; border-bottom: 1px solid #eee; }
+.chip { display: inline-block; margin-right: 0.4rem; padding: 0.1rem 0.5rem; border-radius: 999px; background: #eef; }
+.chip button { border: 0; background: none; cursor: pointer; }
+button.link { border: 0; background: none; color: #06c; cursor: pointer; padding: 0; text-decoration: underline; }
