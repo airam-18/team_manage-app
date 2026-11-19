@@ -3,6 +3,7 @@ package com.example.demo.controller;
 import com.example.demo.model.Project;
 import com.example.demo.repository.ProjectRepository;
 import com.example.demo.repository.TaskRepository;
+import com.example.demo.service.ActivityService;
 import com.example.demo.rmi.GitHubServiceImpl;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -24,12 +25,14 @@ public class GitHubWebhookController {
 
     private final ProjectRepository projects;
     private final TaskRepository tasks;
+    private final ActivityService activity;
     private final GitHubServiceImpl github;
     private final ObjectMapper mapper;
 
-    public GitHubWebhookController(ProjectRepository projects, TaskRepository tasks, GitHubServiceImpl github, ObjectMapper mapper) {
+    public GitHubWebhookController(ProjectRepository projects, TaskRepository tasks, ActivityService activity, GitHubServiceImpl github, ObjectMapper mapper) {
         this.projects = projects;
         this.tasks = tasks;
+        this.activity = activity;
         this.github = github;
         this.mapper = mapper;
     }
@@ -58,7 +61,7 @@ public class GitHubWebhookController {
             return respond(HttpStatus.OK, "pong");
         }
         if ("pull_request_review".equals(event)) {
-            return handleReview(json);
+            return handleReview(json, project);
         }
         if (!"pull_request".equals(event)) {
             return respond(HttpStatus.ACCEPTED, "ignored event");
@@ -78,10 +81,13 @@ public class GitHubWebhookController {
         }
 
         int updated = github.updateStatusByPullRequest(url, status);
+        String actor = json.path("sender").path("login").asString("github");
+        tasks.findByPullRequestUrl(url).forEach(t -> activity.record(project.getId(), t.getId(), actor,
+                "PR_" + action.toUpperCase(), t.getTitle() + " -> " + status));
         return respond(HttpStatus.OK, updated == 0 ? "no linked task" : "status " + status);
     }
 
-    private ResponseEntity<Map<String, String>> handleReview(JsonNode json) {
+    private ResponseEntity<Map<String, String>> handleReview(JsonNode json, Project project) {
         if (!"submitted".equals(json.path("action").asString(""))) {
             return respond(HttpStatus.ACCEPTED, "ignored action");
         }
@@ -98,6 +104,8 @@ public class GitHubWebhookController {
         linked.forEach(t -> {
             ReviewController.applyState(t, state);
             tasks.save(t);
+            activity.record(project.getId(), t.getId(), json.path("review").path("user").path("login").asString("github"),
+                    "REVIEW_DECIDED", state + " on " + t.getTitle());
         });
         return respond(HttpStatus.OK, linked.isEmpty() ? "no linked task" : "review " + state);
     }

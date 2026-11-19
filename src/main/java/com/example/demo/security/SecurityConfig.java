@@ -3,6 +3,7 @@ package com.example.demo.security;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.web.SecurityFilterChain;
@@ -23,6 +24,10 @@ public class SecurityConfig {
             .authorizeHttpRequests(auth -> auth
                 .requestMatchers("/api/webhooks/**").permitAll()
                 .requestMatchers("/api/users/**").hasRole("ADMIN")
+                .requestMatchers(HttpMethod.POST, "/api/projects", "/api/projects/*/github/connect",
+                        "/api/github/projects/*/import", "/api/teams/**").hasAnyRole("ADMIN", "TEAM_LEAD")
+                .requestMatchers(HttpMethod.PUT, "/api/projects/**", "/api/teams/**").hasAnyRole("ADMIN", "TEAM_LEAD")
+                .requestMatchers(HttpMethod.DELETE, "/api/teams/**").hasAnyRole("ADMIN", "TEAM_LEAD")
                 .requestMatchers("/api/**").authenticated()
                 .anyRequest().permitAll())
             .oauth2Login(o -> o

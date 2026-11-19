@@ -19,6 +19,10 @@ public class Project {
     private String name;
     private String description;
     private String githubRepo;
+    private String ownerLogin;
+    private Long teamId;
+    private java.time.LocalDate startDate;
+    private java.time.LocalDate dueDate;
     @com.fasterxml.jackson.annotation.JsonProperty(access = com.fasterxml.jackson.annotation.JsonProperty.Access.WRITE_ONLY)
     private String webhookSecret;
 }

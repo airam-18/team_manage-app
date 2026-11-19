@@ -2,11 +2,14 @@ package com.example.demo.controller;
 
 import com.example.demo.model.Message;
 import com.example.demo.model.Project;
+import com.example.demo.model.ReviewRecord;
 import com.example.demo.model.Task;
 import com.example.demo.model.User;
 import com.example.demo.repository.MessageRepository;
 import com.example.demo.repository.ProjectMemberRepository;
 import com.example.demo.repository.ProjectRepository;
+import com.example.demo.repository.ReviewRecordRepository;
+import com.example.demo.service.ActivityService;
 import com.example.demo.repository.TaskRepository;
 import com.example.demo.repository.UserRepository;
 import org.springframework.http.HttpStatus;
@@ -33,14 +36,19 @@ public class ReviewController {
     private final ProjectMemberRepository members;
     private final UserRepository users;
     private final MessageRepository messages;
+    private final ReviewRecordRepository records;
+    private final ActivityService activity;
 
     public ReviewController(TaskRepository tasks, ProjectRepository projects, ProjectMemberRepository members,
-                            UserRepository users, MessageRepository messages) {
+                            UserRepository users, MessageRepository messages,
+                            ReviewRecordRepository records, ActivityService activity) {
         this.tasks = tasks;
         this.projects = projects;
         this.members = members;
         this.users = users;
         this.messages = messages;
+        this.records = records;
+        this.activity = activity;
     }
 
     private User current(OAuth2User principal) {
@@ -107,6 +115,14 @@ public class ReviewController {
         t.setReviewState("PENDING");
         t.setStatus("IN_REVIEW");
         tasks.save(t);
+        ReviewRecord rec = new ReviewRecord();
+        rec.setTaskId(t.getId());
+        rec.setProjectId(t.getProjectId());
+        rec.setRequestedBy(me.getLogin());
+        rec.setReviewer(req.reviewer());
+        records.save(rec);
+        activity.record(t.getProjectId(), t.getId(), me.getLogin(), "REVIEW_REQUESTED",
+                "Requested review from " + req.reviewer() + " on " + t.getTitle());
         notify(me.getLogin(), req.reviewer(), "Please review \"" + t.getTitle() + "\": " + t.getGithubUrl());
         return t;
     }
@@ -133,6 +149,17 @@ public class ReviewController {
         }
         applyState(t, event.equals("APPROVE") ? "APPROVED" : event.equals("REQUEST_CHANGES") ? "CHANGES_REQUESTED" : "COMMENTED");
         tasks.save(t);
+        ReviewRecord rec = records.findFirstByTaskIdAndStateOrderByRequestedAtDesc(t.getId(), "PENDING")
+                .orElseGet(ReviewRecord::new);
+        rec.setTaskId(t.getId());
+        rec.setProjectId(t.getProjectId());
+        rec.setReviewer(me.getLogin());
+        rec.setState(t.getReviewState());
+        rec.setComment(req.body());
+        rec.setDecidedAt(java.time.Instant.now());
+        records.save(rec);
+        activity.record(t.getProjectId(), t.getId(), me.getLogin(), "REVIEW_DECIDED",
+                me.getLogin() + " " + t.getReviewState() + " on " + t.getTitle());
         notify(me.getLogin(), t.getAssigneeLogin(),
                 "Review on \"" + t.getTitle() + "\": " + t.getReviewState()
                         + (req.body() == null || req.body().isBlank() ? "" : " - " + req.body()));

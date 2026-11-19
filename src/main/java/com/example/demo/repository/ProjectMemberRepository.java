@@ -8,5 +8,6 @@ import java.util.Optional;
 
 public interface ProjectMemberRepository extends JpaRepository<ProjectMember, Long> {
     List<ProjectMember> findByProjectId(Long projectId);
+    List<ProjectMember> findByLogin(String login);
     Optional<ProjectMember> findByProjectIdAndLogin(Long projectId, String login);
 }

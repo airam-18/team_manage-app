@@ -15,4 +15,7 @@ public class ProjectMember {
     private Long projectId;
     private String login;
     private String avatarUrl;
+
+    @Enumerated(EnumType.STRING)
+    private Role projectRole = Role.DEVELOPER;
 }
