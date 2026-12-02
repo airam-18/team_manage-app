@@ -1,0 +1,95 @@
+package com.example.demo.service;
+
+import com.example.demo.model.ProjectMember;
+import com.example.demo.model.Task;
+import com.example.demo.repository.ProjectMemberRepository;
+import com.example.demo.repository.ProjectRepository;
+import com.example.demo.repository.TaskRepository;
+import com.example.demo.rmi.TaskData;
+import com.example.demo.rmi.TaskOperationException;
+import java.time.LocalDate;
+import java.util.Optional;
+import org.junit.jupiter.api.Test;
+
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.Mockito.*;
+
+class TaskManagementServiceTest {
+    private final ProjectRepository projects = mock(ProjectRepository.class);
+    private final ProjectMemberRepository members = mock(ProjectMemberRepository.class);
+    private final TaskRepository tasks = mock(TaskRepository.class);
+    private final ActivityService activity = mock(ActivityService.class);
+    private final TaskManagementService service = new TaskManagementService(projects, members, tasks, activity);
+
+    @Test
+    void createsAssignedTaskAndRecordsActivity() throws Exception {
+        when(projects.existsById(3L)).thenReturn(true);
+        when(members.findByProjectIdAndLogin(3L, "alice")).thenReturn(Optional.of(new ProjectMember()));
+        when(tasks.save(any(Task.class))).thenAnswer(invocation -> {
+            Task task = invocation.getArgument(0);
+            task.setId(42L);
+            return task;
+        });
+        TaskData result = service.create(3L, "  Ship feature  ", "alice", LocalDate.of(2030, 1, 1), "alice");
+        assertEquals("Ship feature", result.title());
+        assertEquals("TODO", result.status());
+        assertEquals("TASK", result.kind());
+        assertEquals("alice", result.assigneeLogin());
+        verify(activity).record(3L, 42L, "alice", "TASK_CREATED", "Created task Ship feature");
+    }
+
+    @Test
+    void rejectsInvalidInputAndCrossProjectUpdates() throws Exception {
+        when(projects.existsById(3L)).thenReturn(true);
+        assertThrows(TaskOperationException.class, () -> service.create(3L, " ", null, null, "alice"));
+        assertThrows(TaskOperationException.class, () -> service.create(3L, "Task", "outsider", null, "alice"));
+        Task task = new Task();
+        task.setProjectId(4L);
+        task.setKind("TASK");
+        when(tasks.findById(42L)).thenReturn(Optional.of(task));
+        assertEquals(TaskOperationException.Reason.NOT_FOUND,
+                assertThrows(TaskOperationException.class, () -> service.updateStatus(3L, 42L, "DONE", "alice")).getReason());
+        task.setProjectId(3L);
+        assertThrows(TaskOperationException.class, () -> service.updateStatus(3L, 42L, "INVALID", "alice"));
+        task.setKind("ISSUE");
+        assertThrows(TaskOperationException.class, () -> service.updateStatus(3L, 42L, "DONE", "alice"));
+        verify(tasks, never()).save(any(Task.class));
+        verifyNoInteractions(activity);
+    }
+
+    @Test
+    void updatesStatusAndDoesNotDuplicateActivityForNoChange() throws Exception {
+        when(projects.existsById(3L)).thenReturn(true);
+        Task task = new Task();
+        task.setId(42L);
+        task.setProjectId(3L);
+        task.setTitle("Fix bug");
+        task.setKind("TASK");
+        task.setStatus("TODO");
+        when(tasks.findById(42L)).thenReturn(Optional.of(task));
+        assertEquals("DONE", service.updateStatus(3L, 42L, "DONE", "alice").status());
+        service.updateStatus(3L, 42L, "DONE", "alice");
+        verify(tasks, times(1)).save(task);
+        verify(activity, times(1)).record(3L, 42L, "alice", "TASK_STATUS_CHANGED", "Changed Fix bug to DONE");
+    }
+
+    @Test
+    void editsTaskDetailsAndValidatesAssignee() throws Exception {
+        when(projects.existsById(3L)).thenReturn(true);
+        Task task = new Task();
+        task.setId(42L);
+        task.setProjectId(3L);
+        task.setTitle("Old title");
+        task.setKind("TASK");
+        task.setStatus("TODO");
+        when(tasks.findById(42L)).thenReturn(Optional.of(task));
+        when(members.findByProjectIdAndLogin(3L, "alice")).thenReturn(Optional.of(new ProjectMember()));
+        TaskData result = service.edit(3L, 42L, " New title ", "alice", LocalDate.of(2030, 1, 1), "alice");
+        assertEquals("New title", result.title());
+        assertEquals("alice", result.assigneeLogin());
+        assertEquals(LocalDate.of(2030, 1, 1), result.deadline());
+        verify(activity).record(3L, 42L, "alice", "TASK_UPDATED", "Updated task New title");
+        assertThrows(TaskOperationException.class, () -> service.edit(3L, 42L, "Name", "outsider", null, "alice"));
+    }
+}

@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
-import { api, type Team } from '../api'
+import { api, type ProjectDetails, type Team } from '../api'
 
 export default function TeamsView({ canManage }: { canManage: boolean }) {
   const qc = useQueryClient()
@@ -9,6 +9,7 @@ export default function TeamsView({ canManage }: { canManage: boolean }) {
   const [newMember, setNewMember] = useState<Record<number, string>>({})
 
   const teams = useQuery({ queryKey: ['teams'], queryFn: () => api.get<Team[]>('/api/teams') })
+  const projects = useQuery({ queryKey: ['projects'], queryFn: () => api.get<ProjectDetails[]>('/api/projects') })
   const refresh = () => qc.invalidateQueries({ queryKey: ['teams'] })
   const onError = (e: Error) => alert(e.message)
 
@@ -34,13 +35,22 @@ export default function TeamsView({ canManage }: { canManage: boolean }) {
   })
 
   if (teams.isLoading) return <p>Loading…</p>
+  if (teams.error) return <p className="bad">Could not load teams: {teams.error.message}</p>
 
   return (
     <>
+      {projects.error && <p className="bad">Could not load linked projects: {projects.error.message}</p>}
       {teams.data?.length ? teams.data.map((t) => (
         <section key={t.id} className="detail">
           <h2>{t.name}</h2>
           <p>Lead: <strong>{t.leadLogin ?? 'none'}</strong></p>
+          {projects.data && (
+            <p>
+              Visible linked projects:{' '}
+              {projects.data.filter((project) => project.teamId === t.id).map((project) => project.name ?? `#${project.id}`).join(', ')
+                || 'none'}
+            </p>
+          )}
           <p>
             Members:{' '}
             {t.members.length ? t.members.map((m) => (
@@ -59,6 +69,7 @@ export default function TeamsView({ canManage }: { canManage: boolean }) {
           )}
         </section>
       )) : <p className="no">No teams yet.</p>}
+      {canManage && <p className="no">To link a team and add project members, open Projects, select the project name, choose its team and select Save team.</p>}
 
       {canManage && (
         <>

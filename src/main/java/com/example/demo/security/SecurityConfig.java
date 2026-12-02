@@ -10,6 +10,7 @@ import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.HttpStatusEntryPoint;
 import org.springframework.security.web.authentication.logout.HttpStatusReturningLogoutSuccessHandler;
 import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
+import org.springframework.security.web.csrf.CsrfTokenRequestAttributeHandler;
 
 @Configuration
 public class SecurityConfig {
@@ -20,12 +21,14 @@ public class SecurityConfig {
         http
             .csrf(csrf -> csrf
                 .csrfTokenRepository(CookieCsrfTokenRepository.withHttpOnlyFalse())
+                .csrfTokenRequestHandler(new CsrfTokenRequestAttributeHandler())
                 .ignoringRequestMatchers("/api/webhooks/**"))
             .authorizeHttpRequests(auth -> auth
-                .requestMatchers("/api/webhooks/**").permitAll()
+                .requestMatchers("/api/webhooks/**", "/api/csrf").permitAll()
                 .requestMatchers("/api/users/**").hasRole("ADMIN")
-                .requestMatchers(HttpMethod.POST, "/api/projects", "/api/projects/*/github/connect",
+                .requestMatchers(HttpMethod.POST, "/api/projects", "/api/projects/*/github/connect", "/api/projects/*/team",
                         "/api/github/projects/*/import", "/api/teams/**").hasAnyRole("ADMIN", "TEAM_LEAD")
+                .requestMatchers(HttpMethod.PUT, "/api/projects/*/tasks/*").authenticated()
                 .requestMatchers(HttpMethod.PUT, "/api/projects/**", "/api/teams/**").hasAnyRole("ADMIN", "TEAM_LEAD")
                 .requestMatchers(HttpMethod.DELETE, "/api/teams/**").hasAnyRole("ADMIN", "TEAM_LEAD")
                 .requestMatchers("/api/**").authenticated()

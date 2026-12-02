@@ -7,6 +7,7 @@ import com.example.demo.model.User;
 import com.example.demo.repository.ProjectMemberRepository;
 import com.example.demo.repository.ProjectRepository;
 import com.example.demo.repository.TaskRepository;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -29,11 +30,24 @@ public class GitHubImportService {
     private final ProjectRepository projects;
     private final TaskRepository tasks;
     private final ProjectMemberRepository members;
+    private final ActivityService activity;
+    private final ProjectTeamService projectTeams;
+    private final RestClient.Builder restClientBuilder;
 
-    public GitHubImportService(ProjectRepository projects, TaskRepository tasks, ProjectMemberRepository members) {
+    @Autowired
+    public GitHubImportService(ProjectRepository projects, TaskRepository tasks, ProjectMemberRepository members,
+                               ActivityService activity, ProjectTeamService projectTeams) {
+        this(projects, tasks, members, activity, projectTeams, RestClient.builder());
+    }
+
+    GitHubImportService(ProjectRepository projects, TaskRepository tasks, ProjectMemberRepository members,
+                        ActivityService activity, ProjectTeamService projectTeams, RestClient.Builder restClientBuilder) {
         this.projects = projects;
         this.tasks = tasks;
         this.members = members;
+        this.activity = activity;
+        this.projectTeams = projectTeams;
+        this.restClientBuilder = restClientBuilder;
     }
 
     public List<String> listRepos(User user) {
@@ -95,6 +109,9 @@ public class GitHubImportService {
             tasks.save(t);
             prCount++;
         }
+        projectTeams.syncMembers(project);
+        activity.record(projectId, null, user.getLogin(), "GITHUB_IMPORT",
+                "Imported " + memberCount + " members, " + issueCount + " issues and " + prCount + " pull requests");
         return new ImportResult(memberCount, issueCount, prCount);
     }
 
@@ -112,7 +129,7 @@ public class GitHubImportService {
         if (user.getGithubToken() == null) {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "No GitHub token; sign in again");
         }
-        return RestClient.builder()
+        return restClientBuilder.clone()
                 .baseUrl("https://api.github.com")
                 .defaultHeader("Authorization", "Bearer " + user.getGithubToken())
                 .defaultHeader("Accept", "application/vnd.github+json")

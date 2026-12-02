@@ -13,6 +13,7 @@ export default function AdminView({ me }: { me: Me }) {
   })
 
   if (users.isLoading) return <p>Loading…</p>
+  if (users.error) return <p className="bad">Could not load users: {users.error.message}</p>
   return (
     <>
       <table>

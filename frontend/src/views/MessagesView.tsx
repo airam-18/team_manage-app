@@ -42,6 +42,7 @@ export default function MessagesView({ me }: { me: Me }) {
       qc.invalidateQueries({ queryKey: ['inbox'] })
       qc.invalidateQueries({ queryKey: ['unread'] })
     },
+    onError: (e: Error) => alert(e.message),
   })
 
   const time = (m: Message) => new Date(m.createdAt).toLocaleString()
@@ -49,6 +50,7 @@ export default function MessagesView({ me }: { me: Me }) {
   return (
     <>
       <h2>Inbox</h2>
+      {inbox.error && <p className="bad">Could not load inbox: {inbox.error.message}</p>}
       <div className="chat">
         {inbox.data?.map((m) => (
           <div key={m.id} className={`msg ${m.readAt ? '' : 'unread'}`}>
@@ -57,10 +59,11 @@ export default function MessagesView({ me }: { me: Me }) {
             {m.senderLogin !== 'system' && <> <button onClick={() => setTarget(m.senderLogin)}>Reply</button></>}
           </div>
         ))}
-        {!inbox.data?.length && <span className="no">No messages.</span>}
+        {inbox.data && !inbox.data.length && <span className="no">No messages.</span>}
       </div>
 
       <h2>Conversation</h2>
+      {projects.error && <p className="bad">Could not load project channels: {projects.error.message}</p>}
       <div className="row">
         <input
           className="grow"

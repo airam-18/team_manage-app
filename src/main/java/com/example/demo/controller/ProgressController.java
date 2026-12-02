@@ -4,9 +4,9 @@ import com.example.demo.model.ProjectMember;
 import com.example.demo.model.Task;
 import com.example.demo.model.User;
 import com.example.demo.repository.ProjectMemberRepository;
-import com.example.demo.repository.ProjectRepository;
 import com.example.demo.repository.TaskRepository;
 import com.example.demo.repository.UserRepository;
+import com.example.demo.service.ProjectAccessService;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.core.user.OAuth2User;
@@ -46,23 +46,22 @@ public class ProgressController {
 
     public record MyTasks(List<TaskItem> assigned, List<TaskItem> reviewsRequested) {}
 
-    private final ProjectRepository projects;
     private final TaskRepository tasks;
     private final ProjectMemberRepository members;
     private final UserRepository users;
+    private final ProjectAccessService access;
 
-    public ProgressController(ProjectRepository projects, TaskRepository tasks,
-                              ProjectMemberRepository members, UserRepository users) {
-        this.projects = projects;
+    public ProgressController(TaskRepository tasks,
+                              ProjectMemberRepository members, UserRepository users, ProjectAccessService access) {
         this.tasks = tasks;
         this.members = members;
         this.users = users;
+        this.access = access;
     }
 
     @GetMapping("/projects/{id}/progress")
-    public Progress progress(@PathVariable Long id) {
-        var project = projects.findById(id)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Project not found"));
+    public Progress progress(@PathVariable Long id, @AuthenticationPrincipal OAuth2User principal) {
+        var project = access.requireVisible(id, access.current(principal));
         List<Task> all = tasks.findByProjectId(id);
         Map<String, Long> byStatus = all.stream()
                 .collect(Collectors.groupingBy(t -> Objects.toString(t.getStatus(), "UNKNOWN"), Collectors.counting()));
@@ -76,10 +75,8 @@ public class ProgressController {
     }
 
     @GetMapping("/projects/{id}/team")
-    public List<MemberStatus> team(@PathVariable Long id) {
-        if (!projects.existsById(id)) {
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Project not found");
-        }
+    public List<MemberStatus> team(@PathVariable Long id, @AuthenticationPrincipal OAuth2User principal) {
+        access.requireVisible(id, access.current(principal));
         List<Task> all = tasks.findByProjectId(id);
         Map<String, User> appUsers = users.findAll().stream()
                 .filter(u -> u.getLogin() != null)

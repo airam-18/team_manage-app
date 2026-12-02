@@ -1,9 +1,9 @@
 package com.example.demo.controller;
 
 import com.example.demo.model.User;
-import com.example.demo.repository.UserRepository;
 import com.example.demo.service.GitHubImportService;
 import com.example.demo.service.GitHubImportService.ImportResult;
+import com.example.demo.service.ProjectAccessService;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.core.user.OAuth2User;
@@ -17,11 +17,11 @@ import java.util.List;
 public class GitHubImportController {
 
     private final GitHubImportService importer;
-    private final UserRepository users;
+    private final ProjectAccessService access;
 
-    public GitHubImportController(GitHubImportService importer, UserRepository users) {
+    public GitHubImportController(GitHubImportService importer, ProjectAccessService access) {
         this.importer = importer;
-        this.users = users;
+        this.access = access;
     }
 
     /** Repositories the signed-in user can pick from. */
@@ -32,11 +32,12 @@ public class GitHubImportController {
 
     @PostMapping("/projects/{projectId}/import")
     public ImportResult importProject(@PathVariable Long projectId, @AuthenticationPrincipal OAuth2User principal) {
-        return importer.importProject(projectId, current(principal));
+        User user = current(principal);
+        access.requireVisible(projectId, user);
+        return importer.importProject(projectId, user);
     }
 
     private User current(OAuth2User principal) {
-        Long id = ((Number) principal.getAttribute("appUserId")).longValue();
-        return users.findById(id).orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED));
+        return access.current(principal);
     }
 }

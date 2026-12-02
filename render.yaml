@@ -1,0 +1,22 @@
+services:
+  - type: web
+    name: team-management
+    runtime: docker
+    healthCheckPath: /
+    envVars:
+      - key: SPRING_PROFILES_ACTIVE
+        value: render
+      - key: DB_URL
+        sync: false
+      - key: DB_USERNAME
+        sync: false
+      - key: DB_PASSWORD
+        sync: false
+      - key: GITHUB_CLIENT_ID
+        sync: false
+      - key: GITHUB_CLIENT_SECRET
+        sync: false
+      - key: APP_GITHUB_INITIAL_ADMIN_ID
+        sync: false
+      - key: APP_GITHUB_ALLOWED_IDS
+        value: ""

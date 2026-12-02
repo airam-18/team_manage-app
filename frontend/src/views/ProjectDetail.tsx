@@ -7,6 +7,7 @@ import {
   type ProjectDetails,
   type ProjectMemberInfo,
   type ReviewRecord,
+  type Team,
 } from '../api'
 
 const ROLES: Me['role'][] = ['ADMIN', 'TEAM_LEAD', 'DEVELOPER', 'CODE_REVIEWER']
@@ -17,10 +18,14 @@ export default function ProjectDetail({ project, canManage }: { project: Project
   const [start, setStart] = useState(project.startDate ?? '')
   const [due, setDue] = useState(project.dueDate ?? '')
   const [description, setDescription] = useState(project.description ?? '')
+  const [teamChoice, setTeamChoice] = useState(project.teamId?.toString() ?? '')
+  const [newTeamName, setNewTeamName] = useState(project.name ? `${project.name} team` : '')
+  const [teamNotice, setTeamNotice] = useState('')
 
   const members = useQuery({ queryKey: ['members', id], queryFn: () => api.get<ProjectMemberInfo[]>(`/api/projects/${id}/members`) })
   const activity = useQuery({ queryKey: ['activity', id], queryFn: () => api.get<ActivityEvent[]>(`/api/projects/${id}/activity`) })
   const reviews = useQuery({ queryKey: ['reviews', id], queryFn: () => api.get<ReviewRecord[]>(`/api/projects/${id}/reviews`) })
+  const teams = useQuery({ queryKey: ['teams'], queryFn: () => api.get<Team[]>('/api/teams') })
 
   const onError = (e: Error) => alert(e.message)
   const save = useMutation({
@@ -40,6 +45,29 @@ export default function ProjectDetail({ project, canManage }: { project: Project
     onSuccess: () => qc.invalidateQueries({ queryKey: ['members', id] }),
     onError,
   })
+  const refreshTeams = () => {
+    qc.invalidateQueries({ queryKey: ['projects'] })
+    qc.invalidateQueries({ queryKey: ['teams'] })
+  }
+  const assignTeam = useMutation({
+    mutationFn: () => api.put<ProjectDetails>(`/api/projects/${id}/team`, {
+      teamId: teamChoice ? Number(teamChoice) : null,
+    }),
+    onSuccess: () => {
+      setTeamNotice(teamChoice ? 'Team updated. Project members were added to the selected team.' : 'Team unlinked. Existing members were kept.')
+      refreshTeams()
+    },
+    onError: (e: Error) => setTeamNotice(e.message),
+  })
+  const createTeam = useMutation({
+    mutationFn: () => api.post<ProjectDetails>(`/api/projects/${id}/team`, { name: newTeamName.trim() }),
+    onSuccess: (updated) => {
+      setTeamChoice(updated.teamId?.toString() ?? '')
+      setTeamNotice('Team created and project members added.')
+      refreshTeams()
+    },
+    onError: (e: Error) => setTeamNotice(e.message),
+  })
 
   return (
     <section className="detail">
@@ -53,7 +81,34 @@ export default function ProjectDetail({ project, canManage }: { project: Project
         {canManage && <button disabled={save.isPending} onClick={() => save.mutate()}>Save</button>}
       </div>
 
+      <h3>Project team</h3>
+      <p>Project members are added to the linked team when you import from GitHub. Existing team members are kept.</p>
+      {teams.error && <p className="bad">Could not load teams: {teams.error.message}</p>}
+      <div className="row">
+        <label>Team{' '}
+          <select value={teamChoice} disabled={!canManage || teams.isLoading || !!teams.error}
+            onChange={(e) => setTeamChoice(e.target.value)}>
+            <option value="">No team</option>
+            {teamChoice && !teams.data?.some((team) => String(team.id) === teamChoice) &&
+              <option value={teamChoice}>Current team (unavailable)</option>}
+            {teams.data?.map((team) => <option key={team.id} value={team.id}>{team.name}</option>)}
+          </select>
+        </label>
+        {canManage && <button disabled={assignTeam.isPending || createTeam.isPending || teams.isLoading || !!teams.error}
+          onClick={() => { setTeamNotice(''); assignTeam.mutate() }}>Save team</button>}
+      </div>
+      {canManage && !project.teamId && (
+        <div className="row">
+          <input aria-label="New team name" placeholder="New team name" value={newTeamName} maxLength={255}
+            onChange={(e) => setNewTeamName(e.target.value)} />
+          <button disabled={!newTeamName.trim() || createTeam.isPending || assignTeam.isPending}
+            onClick={() => { setTeamNotice(''); createTeam.mutate() }}>Create and link team</button>
+        </div>
+      )}
+      {teamNotice && <p role="status">{teamNotice}</p>}
+
       <h3>Members</h3>
+      {members.error && <p className="bad">Could not load members: {members.error.message}</p>}
       <table>
         <thead><tr><th>Login</th><th>Project role</th></tr></thead>
         <tbody>
@@ -73,6 +128,7 @@ export default function ProjectDetail({ project, canManage }: { project: Project
       </table>
 
       <h3>Review history</h3>
+      {reviews.error && <p className="bad">Could not load reviews: {reviews.error.message}</p>}
       {reviews.data?.length ? (
         <table>
           <thead><tr><th>Task</th><th>Requested by</th><th>Reviewer</th><th>State</th><th>Requested</th><th>Decided</th></tr></thead>
@@ -89,9 +145,10 @@ export default function ProjectDetail({ project, canManage }: { project: Project
             ))}
           </tbody>
         </table>
-      ) : <p className="no">No reviews yet.</p>}
+      ) : reviews.data && <p className="no">No reviews yet.</p>}
 
       <h3>Activity</h3>
+      {activity.error && <p className="bad">Could not load activity: {activity.error.message}</p>}
       {activity.data?.length ? (
         <ul className="feed">
           {activity.data.map((a) => (
@@ -100,7 +157,7 @@ export default function ProjectDetail({ project, canManage }: { project: Project
             </li>
           ))}
         </ul>
-      ) : <p className="no">No activity yet.</p>}
+      ) : activity.data && <p className="no">No activity yet.</p>}
     </section>
   )
 }

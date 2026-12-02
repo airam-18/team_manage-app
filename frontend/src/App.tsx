@@ -7,9 +7,20 @@ import MyWorkView from './views/MyWorkView'
 import ProjectsView from './views/ProjectsView'
 import AdminView from './views/AdminView'
 import TeamsView from './views/TeamsView'
+import TasksView from './views/TasksView'
 import './App.css'
 
-type Tab = 'dashboard' | 'work' | 'messages' | 'projects' | 'teams' | 'admin'
+type Tab = 'dashboard' | 'tasks' | 'work' | 'messages' | 'projects' | 'teams' | 'admin'
+
+const sections: Record<Tab, { title: string; description: string; icon: string }> = {
+  dashboard: { title: 'Dashboard', description: 'A clear view of your projects and team progress.', icon: '01' },
+  tasks: { title: 'Tasks', description: 'Organize work and keep your project moving.', icon: '02' },
+  work: { title: 'My work', description: 'Keep track of your assignments and reviews.', icon: '03' },
+  messages: { title: 'Messages', description: 'Stay connected with your team.', icon: '04' },
+  projects: { title: 'Projects', description: 'Manage your projects and GitHub repositories.', icon: '05' },
+  teams: { title: 'Teams', description: 'Bring the right people together.', icon: '06' },
+  admin: { title: 'Users', description: 'Manage access and roles across your workspace.', icon: '07' },
+}
 
 export default function App() {
   const [tab, setTab] = useState<Tab>('dashboard')
@@ -25,57 +36,77 @@ export default function App() {
     refetchInterval: 15000,
   })
 
-  if (me.isLoading) return <p className="page">Loading…</p>
+  if (me.isLoading) return <div className="auth-screen"><p className="muted">Connecting to your workspace...</p></div>
 
   if (me.error instanceof ApiError && me.error.status === 401) {
     return (
-      <main className="login">
-        <img src="/logo.png" alt="Team Management" width={120} />
-        <h1>Team Management</h1>
-        <p>Sign in with GitHub to see your projects, tasks and teammates.</p>
-        <a className="button" href={LOGIN_URL}>Sign in with GitHub</a>
-      </main>
+      <div className="auth-screen">
+        <main className="login">
+          <img src="/logo.png" alt="" />
+          <span className="eyebrow">Your team workspace</span>
+          <h1>Work better, together.</h1>
+          <p>Projects, progress and conversations, all in one place. Sign in with GitHub to get started.</p>
+          <a className="button" href={LOGIN_URL}>Continue with GitHub</a>
+        </main>
+      </div>
     )
   }
-  if (!me.data) return <p className="page">Failed to load: {String(me.error)}</p>
+  if (!me.data) return (
+    <div className="auth-screen">
+      <main className="login">
+        <span className="eyebrow">Connection problem</span>
+        <h1>Unable to connect</h1>
+        <p>{me.error instanceof Error ? me.error.message : 'The application could not reach the server.'}</p>
+        <button className="primary" onClick={() => me.refetch()}>Try again</button>
+      </main>
+    </div>
+  )
 
   const user = me.data
   const canManage = user.role === 'ADMIN' || user.role === 'TEAM_LEAD'
-  const tabs: [Tab, string][] = [
-    ['dashboard', 'Dashboard'],
-    ['work', 'My work'],
-    ['messages', unread.data?.unread ? `Messages (${unread.data.unread})` : 'Messages'],
-    ['projects', 'Projects'],
-    ['teams', 'Teams'],
-  ]
-  if (user.role === 'ADMIN') tabs.push(['admin', 'Users'])
+  const tabs: Tab[] = ['dashboard', 'tasks', 'work', 'messages', 'projects', 'teams']
+  if (user.role === 'ADMIN') tabs.push('admin')
 
   return (
-    <>
+    <div className="app-shell">
       <header className="topbar">
-        <img src="/logo.png" alt="" height={32} />
-        <strong>Team Management</strong>
-        <nav>
-          {tabs.map(([key, label]) => (
-            <button key={key} className={tab === key ? 'active' : ''} onClick={() => setTab(key)}>
-              {label}
+        <div className="brand">
+          <img src="/logo.png" alt="" />
+          <div><strong>Team Management</strong><small>Workspace</small></div>
+        </div>
+        <span className="nav-label">Workspace</span>
+        <nav aria-label="Main navigation">
+          {tabs.map((key) => (
+            <button key={key} className={tab === key ? 'active' : ''} aria-current={tab === key ? 'page' : undefined} onClick={() => setTab(key)}>
+              <span className="nav-icon">{sections[key].icon}</span>
+              {sections[key].title}{key === 'messages' && unread.data?.unread ? ` (${unread.data.unread})` : ''}
             </button>
           ))}
         </nav>
-        <span className="who">
+        <div className="who">
           {user.avatarUrl && <img src={user.avatarUrl} alt="" height={24} />}
-          {user.login} <em>({user.role})</em>
-          <button onClick={logout}>Log out</button>
-        </span>
+          {!user.avatarUrl && <span className="avatar-placeholder">{user.login.charAt(0).toUpperCase()}</span>}
+          <span className="who-text"><strong>{user.login}</strong><small>{user.role.replaceAll('_', ' ')}</small></span>
+          <button onClick={() => logout().catch((error: Error) => alert(error.message))}>Log out</button>
+        </div>
       </header>
-      <main className="page">
-        {tab === 'dashboard' && <DashboardView />}
-        {tab === 'work' && <MyWorkView me={user} />}
-        {tab === 'messages' && <MessagesView me={user} />}
-        {tab === 'projects' && <ProjectsView canManage={canManage} />}
-        {tab === 'teams' && <TeamsView canManage={canManage} />}
-        {tab === 'admin' && <AdminView me={user} />}
-      </main>
-    </>
+      <div className="workspace">
+        <div className="workspace-header"><strong>Team workspace</strong><span>Everything your team needs, in one place</span></div>
+        <main className="page">
+          <div className="page-heading">
+            <span className="eyebrow">Workspace / {sections[tab].title}</span>
+            <h1>{sections[tab].title}</h1>
+            <p>{sections[tab].description}</p>
+          </div>
+          {tab === 'dashboard' && <DashboardView />}
+          {tab === 'tasks' && <TasksView canManage={canManage} />}
+          {tab === 'work' && <MyWorkView me={user} />}
+          {tab === 'messages' && <MessagesView me={user} />}
+          {tab === 'projects' && <ProjectsView canManage={canManage} />}
+          {tab === 'teams' && <TeamsView canManage={canManage} />}
+          {tab === 'admin' && <AdminView me={user} />}
+        </main>
+      </div>
+    </div>
   )
 }

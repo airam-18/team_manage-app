@@ -10,12 +10,14 @@ import com.example.demo.repository.ActivityEventRepository;
 import com.example.demo.repository.ProjectMemberRepository;
 import com.example.demo.repository.ProjectRepository;
 import com.example.demo.repository.ReviewRecordRepository;
-import com.example.demo.repository.UserRepository;
 import com.example.demo.service.ActivityService;
+import com.example.demo.service.ProjectAccessService;
+import com.example.demo.service.ProjectTeamService;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.core.user.OAuth2User;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -28,36 +30,35 @@ public class ProjectController {
 
     public record ProjectUpdate(String name, String description, Long teamId, LocalDate startDate, LocalDate dueDate) {}
     public record MemberRole(Role role) {}
+    public record TeamAssignment(Long teamId) {}
+    public record CreateProjectTeam(String name) {}
 
     private final ProjectRepository projects;
     private final ProjectMemberRepository members;
-    private final UserRepository users;
     private final ActivityEventRepository activity;
     private final ReviewRecordRepository reviews;
     private final ActivityService activityLog;
+    private final ProjectAccessService access;
+    private final ProjectTeamService projectTeams;
 
-    public ProjectController(ProjectRepository projects, ProjectMemberRepository members, UserRepository users,
+    public ProjectController(ProjectRepository projects, ProjectMemberRepository members,
                              ActivityEventRepository activity, ReviewRecordRepository reviews,
-                             ActivityService activityLog) {
+                             ActivityService activityLog, ProjectAccessService access, ProjectTeamService projectTeams) {
         this.projects = projects;
         this.members = members;
-        this.users = users;
         this.activity = activity;
         this.reviews = reviews;
         this.activityLog = activityLog;
+        this.access = access;
+        this.projectTeams = projectTeams;
     }
 
     private User current(OAuth2User principal) {
-        Long id = ((Number) principal.getAttribute("appUserId")).longValue();
-        return users.findById(id).orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED));
+        return access.current(principal);
     }
 
     private Project requireVisible(Long id, User me) {
-        Project p = projects.findById(id).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
-        if (me.getRole() != Role.ADMIN && members.findByProjectIdAndLogin(id, me.getLogin()).isEmpty()) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Not a project member");
-        }
-        return p;
+        return access.requireVisible(id, me);
     }
 
     /** Admins see every project; everyone else sees the projects they belong to. */
@@ -70,11 +71,13 @@ public class ProjectController {
     }
 
     @PostMapping
+    @Transactional
     public Project create(@AuthenticationPrincipal OAuth2User principal, @RequestBody Project body) {
         User me = current(principal);
         Project p = new Project();
         p.setName(body.getName());
         p.setDescription(body.getDescription());
+        if (body.getTeamId() != null) projectTeams.requireTeam(body.getTeamId());
         p.setTeamId(body.getTeamId());
         p.setStartDate(body.getStartDate());
         p.setDueDate(body.getDueDate());
@@ -87,23 +90,59 @@ public class ProjectController {
         owner.setAvatarUrl(me.getAvatarUrl());
         owner.setProjectRole(me.getRole());
         members.save(owner);
+        projectTeams.syncMembers(p);
 
         activityLog.record(p.getId(), null, me.getLogin(), "PROJECT_CREATED", "Created project " + p.getName());
         return p;
     }
 
     @PutMapping("/{id}")
+    @Transactional
     public Project update(@AuthenticationPrincipal OAuth2User principal, @PathVariable Long id,
                           @RequestBody ProjectUpdate req) {
         User me = current(principal);
         Project p = requireVisible(id, me);
         if (req.name() != null && !req.name().isBlank()) p.setName(req.name());
         p.setDescription(req.description());
+        if (req.teamId() != null) projectTeams.requireTeam(req.teamId());
         p.setTeamId(req.teamId());
         p.setStartDate(req.startDate());
         p.setDueDate(req.dueDate());
         activityLog.record(id, null, me.getLogin(), "PROJECT_UPDATED", "Updated project details");
-        return projects.save(p);
+        p = projects.save(p);
+        projectTeams.syncMembers(p);
+        return p;
+    }
+
+    @PutMapping("/{id}/team")
+    @Transactional
+    public Project assignTeam(@AuthenticationPrincipal OAuth2User principal, @PathVariable Long id,
+                              @RequestBody TeamAssignment req) {
+        User user = current(principal);
+        Project project = requireVisible(id, user);
+        if (req.teamId() != null) projectTeams.requireTeam(req.teamId());
+        project.setTeamId(req.teamId());
+        project = projects.save(project);
+        projectTeams.syncMembers(project);
+        activityLog.record(id, null, user.getLogin(), "PROJECT_TEAM_CHANGED", "Updated project team");
+        return project;
+    }
+
+    @PostMapping("/{id}/team")
+    @Transactional
+    @ResponseStatus(HttpStatus.CREATED)
+    public Project createTeam(@AuthenticationPrincipal OAuth2User principal, @PathVariable Long id,
+                              @RequestBody CreateProjectTeam req) {
+        User user = current(principal);
+        Project project = requireVisible(id, user);
+        if (project.getTeamId() != null) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Project already has a team");
+        }
+        project.setTeamId(projectTeams.createTeam(req.name(), project.getOwnerLogin()).getId());
+        project = projects.save(project);
+        projectTeams.syncMembers(project);
+        activityLog.record(id, null, user.getLogin(), "PROJECT_TEAM_CHANGED", "Created project team " + req.name().trim());
+        return project;
     }
 
     @PutMapping("/{id}/members/{login}/role")

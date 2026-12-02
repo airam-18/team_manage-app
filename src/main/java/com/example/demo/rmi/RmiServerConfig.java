@@ -12,7 +12,7 @@ public class RmiServerConfig {
 
     @Bean(destroyMethod = "")
     public Registry rmiRegistry(GitHubServiceImpl service, @Value("${rmi.port:1099}") int port) throws Exception {
-        Registry registry = LocateRegistry.createRegistry(port);
+        Registry registry = LocateRegistry.createRegistry(port, null, new LoopbackSocketFactory());
         registry.rebind(GitHubService.BIND_NAME, service);
         return registry;
     }

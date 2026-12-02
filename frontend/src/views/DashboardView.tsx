@@ -24,6 +24,7 @@ export default function DashboardView() {
   })
 
   if (projects.isLoading) return <p>Loading…</p>
+  if (projects.error) return <p className="bad">Could not load projects: {projects.error.message}</p>
   if (!projects.data?.length) return <p>No projects yet. Create one in the Projects tab.</p>
 
   const p = progress.data
@@ -55,6 +56,7 @@ export default function DashboardView() {
       )}
 
       <h2>Team</h2>
+      {team.error && <p className="bad">Could not load team: {team.error.message}</p>}
       <table>
         <thead>
           <tr><th>Member</th><th>In progress</th><th>To do</th><th>Reviews pending</th><th>Working on</th></tr>

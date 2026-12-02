@@ -113,23 +113,28 @@ export class ApiError extends Error {
   }
 }
 
-function csrfToken(): string {
-  const match = document.cookie.match(/(?:^|; )XSRF-TOKEN=([^;]+)/)
-  return match ? decodeURIComponent(match[1]) : ''
-}
-
 async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
   const headers: Record<string, string> = {}
   if (body !== undefined) headers['Content-Type'] = 'application/json'
-  if (method !== 'GET') headers['X-XSRF-TOKEN'] = csrfToken()
-  const res = await fetch(path, {
-    method,
-    headers,
-    credentials: 'same-origin',
-    body: body === undefined ? undefined : JSON.stringify(body),
-  })
+  if (method !== 'GET') {
+    const csrf = await request<{ token: string }>('GET', '/api/csrf')
+    headers['X-XSRF-TOKEN'] = csrf.token
+  }
+  let res: Response
+  try {
+    res = await fetch(path, {
+      method,
+      headers,
+      credentials: 'same-origin',
+      body: body === undefined ? undefined : JSON.stringify(body),
+    })
+  } catch {
+    throw new Error('Cannot reach the server. Make sure the frontend and backend are running, then try again.')
+  }
   if (!res.ok) {
-    let message = `Request failed: ${res.status}`
+    let message = res.status === 502 || res.status === 503 || res.status === 504
+      ? 'The backend is unavailable. Start it and try again.'
+      : `Request failed: ${res.status}`
     try {
       const data = await res.json()
       if (data?.message) message = data.message
@@ -152,8 +157,7 @@ export const api = {
 export const LOGIN_URL = '/oauth2/authorization/github'
 
 export async function logout() {
-  const headers = { 'X-XSRF-TOKEN': csrfToken() }
-  await fetch('/logout', { method: 'POST', headers, credentials: 'same-origin' })
+  await request<void>('POST', '/logout')
   window.location.reload()
 }
 

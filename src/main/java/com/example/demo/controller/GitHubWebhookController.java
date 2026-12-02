@@ -60,6 +60,10 @@ public class GitHubWebhookController {
         if ("ping".equals(event)) {
             return respond(HttpStatus.OK, "pong");
         }
+        if (("pull_request".equals(event) || "pull_request_review".equals(event))
+                && !belongsToRepository(json, project)) {
+            return respond(HttpStatus.BAD_REQUEST, "pull request does not match repository");
+        }
         if ("pull_request_review".equals(event)) {
             return handleReview(json, project);
         }
@@ -80,9 +84,9 @@ public class GitHubWebhookController {
             return respond(HttpStatus.ACCEPTED, "ignored action");
         }
 
-        int updated = github.updateStatusByPullRequest(url, status);
+        int updated = github.updateStatusByPullRequest(project.getId(), url, status);
         String actor = json.path("sender").path("login").asString("github");
-        tasks.findByPullRequestUrl(url).forEach(t -> activity.record(project.getId(), t.getId(), actor,
+        tasks.findByProjectIdAndPullRequestUrl(project.getId(), url).forEach(t -> activity.record(project.getId(), t.getId(), actor,
                 "PR_" + action.toUpperCase(), t.getTitle() + " -> " + status));
         return respond(HttpStatus.OK, updated == 0 ? "no linked task" : "status " + status);
     }
@@ -100,7 +104,8 @@ public class GitHubWebhookController {
         if (state == null) {
             return respond(HttpStatus.ACCEPTED, "ignored review state");
         }
-        var linked = tasks.findByPullRequestUrl(json.path("pull_request").path("html_url").asString(""));
+        var linked = tasks.findByProjectIdAndPullRequestUrl(project.getId(),
+                json.path("pull_request").path("html_url").asString(""));
         linked.forEach(t -> {
             ReviewController.applyState(t, state);
             tasks.save(t);
@@ -108,6 +113,14 @@ public class GitHubWebhookController {
                     "REVIEW_DECIDED", state + " on " + t.getTitle());
         });
         return respond(HttpStatus.OK, linked.isEmpty() ? "no linked task" : "review " + state);
+    }
+
+    private boolean belongsToRepository(JsonNode json, Project project) {
+        JsonNode pullRequest = json.path("pull_request");
+        int number = pullRequest.path("number").asInt(0);
+        if (number <= 0 || project.getGithubRepo() == null) return false;
+        String expected = "https://github.com/" + project.getGithubRepo() + "/pull/" + number;
+        return expected.equalsIgnoreCase(pullRequest.path("html_url").asString(""));
     }
 
     private static ResponseEntity<Map<String, String>> respond(HttpStatus code, String message) {

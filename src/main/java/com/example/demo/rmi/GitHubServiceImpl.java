@@ -4,7 +4,9 @@ import com.example.demo.model.Project;
 import com.example.demo.model.Task;
 import com.example.demo.repository.ProjectRepository;
 import com.example.demo.repository.TaskRepository;
+import com.example.demo.service.TaskManagementService;
 import org.springframework.stereotype.Component;
+import org.springframework.beans.factory.annotation.Value;
 
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
@@ -13,17 +15,51 @@ import java.rmi.RemoteException;
 import java.rmi.server.UnicastRemoteObject;
 import java.security.MessageDigest;
 import java.util.HexFormat;
+import java.time.LocalDate;
+import java.util.List;
 
 @Component
 public class GitHubServiceImpl extends UnicastRemoteObject implements GitHubService {
 
     private final transient ProjectRepository projects;
     private final transient TaskRepository tasks;
+    private final transient TaskManagementService taskManagement;
 
-    public GitHubServiceImpl(ProjectRepository projects, TaskRepository tasks) throws RemoteException {
-        super();
+    public GitHubServiceImpl(ProjectRepository projects, TaskRepository tasks,
+                             TaskManagementService taskManagement,
+                             @Value("${rmi.service-port:1100}") int servicePort) throws RemoteException {
+        super(servicePort, new LoopbackSocketFactory(), new LoopbackSocketFactory());
         this.projects = projects;
         this.tasks = tasks;
+        this.taskManagement = taskManagement;
+    }
+
+    @Override
+    public String ping() {
+        return "Team Management RMI service is available";
+    }
+
+    @Override
+    public List<TaskData> listTasks(long projectId) throws TaskOperationException {
+        return taskManagement.list(projectId);
+    }
+
+    @Override
+    public TaskData createTask(long projectId, String title, String assignee, LocalDate deadline, String actor)
+            throws TaskOperationException {
+        return taskManagement.create(projectId, title, assignee, deadline, actor);
+    }
+
+    @Override
+    public TaskData editTask(long projectId, long taskId, String title, String assignee, LocalDate deadline, String actor)
+            throws TaskOperationException {
+        return taskManagement.edit(projectId, taskId, title, assignee, deadline, actor);
+    }
+
+    @Override
+    public TaskData updateTaskStatus(long projectId, long taskId, String status, String actor)
+            throws TaskOperationException {
+        return taskManagement.updateStatus(projectId, taskId, status, actor);
     }
 
     @Override
@@ -33,7 +69,7 @@ public class GitHubServiceImpl extends UnicastRemoteObject implements GitHubServ
         }
         Project p = project(projectId);
         p.setGithubRepo(repoFullName);
-        p.setWebhookSecret(webhookSecret);
+        p.setWebhookSecret(webhookSecret == null || webhookSecret.isBlank() ? null : webhookSecret);
         projects.save(p);
     }
 
@@ -67,6 +103,9 @@ public class GitHubServiceImpl extends UnicastRemoteObject implements GitHubServ
             default -> null;
         };
         if (status != null) {
+            if (!Long.valueOf(projectId).equals(task(taskId).getProjectId())) {
+                throw new RemoteException("Task does not belong to the verified project");
+            }
             autoUpdateTaskStatus(taskId, status);
         }
         return status;
@@ -80,8 +119,8 @@ public class GitHubServiceImpl extends UnicastRemoteObject implements GitHubServ
     }
 
     /** Used by the webhook controller (not exposed over RMI). Returns how many tasks were updated. */
-    public int updateStatusByPullRequest(String pullRequestUrl, String status) {
-        var linked = tasks.findByPullRequestUrl(pullRequestUrl);
+    public int updateStatusByPullRequest(long projectId, String pullRequestUrl, String status) {
+        var linked = tasks.findByProjectIdAndPullRequestUrl(projectId, pullRequestUrl);
         linked.forEach(t -> t.setStatus(status));
         tasks.saveAll(linked);
         return linked.size();

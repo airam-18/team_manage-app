@@ -30,8 +30,14 @@ export default function ProjectsView({ canManage }: { canManage: boolean }) {
   })
   const connect = useMutation({
     mutationFn: (id: number) => api.post(`/api/projects/${id}/github/connect`, { repoFullName: repo, webhookSecret: secret }),
-    onSuccess: () => { setRepo(''); setSecret(''); refresh() },
-    onError,
+    onSuccess: (_response, id) => {
+      setRepo('')
+      setSecret('')
+      setResult('Repository connected. Importing collaborators, issues and pull requests...')
+      refresh()
+      importer.mutate(id)
+    },
+    onError: (e: Error) => setResult(`Connection failed: ${e.message}`),
   })
   const importer = useMutation({
     mutationFn: (id: number) => api.post<ImportResult>(`/api/github/projects/${id}/import`),
@@ -39,12 +45,16 @@ export default function ProjectsView({ canManage }: { canManage: boolean }) {
       setResult(`Imported ${r.members} members, ${r.issues} issues, ${r.pullRequests} pull requests.`)
       refresh()
     },
-    onError,
+    onError: (e: Error) => {
+      setResult(`Import failed: ${e.message}. If the repository is connected, use Import from GitHub to retry.`)
+      refresh()
+    },
   })
 
   const selectedProject = projects.data?.find((p) => p.id === selected)
 
   if (projects.isLoading) return <p>Loading…</p>
+  if (projects.error) return <p className="bad">Could not load projects: {projects.error.message}</p>
 
   return (
     <>
@@ -59,12 +69,12 @@ export default function ProjectsView({ canManage }: { canManage: boolean }) {
                 {canManage && (
                   <>
                     {!p.githubRepo && (
-                      <button disabled={!repo || connect.isPending} onClick={() => connect.mutate(p.id)}>
+                      <button disabled={!repo || connect.isPending || importer.isPending} onClick={() => connect.mutate(p.id)}>
                         Connect to {repo || 'repo (fill below)'}
                       </button>
                     )}
                     {p.githubRepo && (
-                      <button disabled={importer.isPending} onClick={() => importer.mutate(p.id)}>
+                      <button disabled={importer.isPending || connect.isPending} onClick={() => importer.mutate(p.id)}>
                         {importer.isPending ? 'Importing…' : 'Import from GitHub'}
                       </button>
                     )}
@@ -87,14 +97,17 @@ export default function ProjectsView({ canManage }: { canManage: boolean }) {
           </form>
 
           <h2>Connect a repository</h2>
+          {repos.error && <p className="bad">Could not load repositories: {repos.error.message}</p>}
           <div className="row">
             <input className="grow" list="repos" placeholder="owner/name" value={repo} onChange={(e) => setRepo(e.target.value)} />
             <datalist id="repos">{repos.data?.map((r) => <option key={r} value={r} />)}</datalist>
-            <input type="password" placeholder="Webhook secret" value={secret} onChange={(e) => setSecret(e.target.value)} />
+            <input type="password" aria-label="Webhook secret (optional)" placeholder="Webhook secret (optional)" value={secret} onChange={(e) => setSecret(e.target.value)} />
           </div>
           <p className="no">
-            Then press “Connect” on a project above. In the GitHub repo, add a webhook to
-            <code> /api/webhooks/github</code> with the same secret (JSON, pull request and review events).
+            Then press “Connect” on a project above to import its GitHub data. Select the project name
+            to link or create a team. For live GitHub updates, configure a webhook
+            with the same secret and a publicly reachable URL ending in <code>/api/webhooks/github</code>.
+            Select JSON and pull request and review events. Import works without a webhook.
           </p>
         </>
       ) : (

@@ -4,6 +4,7 @@ import com.example.demo.model.Team;
 import com.example.demo.model.TeamMember;
 import com.example.demo.repository.TeamMemberRepository;
 import com.example.demo.repository.TeamRepository;
+import com.example.demo.repository.ProjectRepository;
 import org.springframework.http.HttpStatus;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
@@ -22,10 +23,12 @@ public class TeamController {
 
     private final TeamRepository teams;
     private final TeamMemberRepository teamMembers;
+    private final ProjectRepository projects;
 
-    public TeamController(TeamRepository teams, TeamMemberRepository teamMembers) {
+    public TeamController(TeamRepository teams, TeamMemberRepository teamMembers, ProjectRepository projects) {
         this.teams = teams;
         this.teamMembers = teamMembers;
+        this.projects = projects;
     }
 
     private TeamView view(Team t) {
@@ -74,7 +77,8 @@ public class TeamController {
     private Team addMember(Long id, String login) {
         Team t = find(id);
         if (login == null || login.isBlank()) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "login required");
-        if (teamMembers.findByTeamIdAndLogin(id, login).isEmpty()) {
+        login = login.trim();
+        if (teamMembers.findByTeamIdAndLoginIgnoreCase(id, login).isEmpty()) {
             TeamMember m = new TeamMember();
             m.setTeamId(id);
             m.setLogin(login);
@@ -94,6 +98,9 @@ public class TeamController {
     @Transactional
     public void delete(@PathVariable Long id) {
         Team t = find(id);
+        if (projects.existsByTeamId(id)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Unlink this team from its projects before deleting it");
+        }
         teamMembers.deleteByTeamId(id);
         teams.delete(t);
     }

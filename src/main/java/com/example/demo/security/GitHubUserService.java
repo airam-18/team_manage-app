@@ -1,6 +1,5 @@
 package com.example.demo.security;
 
-import com.example.demo.model.Role;
 import com.example.demo.model.User;
 import com.example.demo.repository.UserRepository;
 import org.springframework.security.core.authority.AuthorityUtils;
@@ -19,9 +18,11 @@ import java.util.Map;
 public class GitHubUserService extends DefaultOAuth2UserService {
 
     private final UserRepository users;
+    private final GitHubSignInPolicy signInPolicy;
 
-    public GitHubUserService(UserRepository users) {
+    public GitHubUserService(UserRepository users, GitHubSignInPolicy signInPolicy) {
         this.users = users;
+        this.signInPolicy = signInPolicy;
     }
 
     @Override
@@ -29,11 +30,12 @@ public class GitHubUserService extends DefaultOAuth2UserService {
     public OAuth2User loadUser(OAuth2UserRequest request) {
         OAuth2User gh = super.loadUser(request);
         Long githubId = ((Number) gh.getAttributes().get("id")).longValue();
+        signInPolicy.requireAllowed(githubId);
 
         User user = users.findByGithubId(githubId).orElseGet(() -> {
             User u = new User();
             u.setGithubId(githubId);
-            u.setRole(users.count() == 0 ? Role.ADMIN : Role.DEVELOPER);
+            u.setRole(signInPolicy.roleForNewUser(githubId, users.count() == 0));
             return u;
         });
         user.setLogin((String) gh.getAttributes().get("login"));
