@@ -5,6 +5,7 @@ import com.example.demo.model.User;
 import com.example.demo.repository.MessageRepository;
 import com.example.demo.repository.ProjectMemberRepository;
 import com.example.demo.repository.UserRepository;
+import com.example.demo.repository.TeamMemberRepository;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.core.user.OAuth2User;
@@ -14,23 +15,28 @@ import org.springframework.web.server.ResponseStatusException;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.TreeMap;
 
 @RestController
 @RequestMapping("/api")
 public class MessageController {
 
     public record SendRequest(String recipientLogin, Long projectId, String body) {}
+    public record Contact(String login, String name, boolean registered) {}
 
     private static final int MAX_LENGTH = 4000;
 
     private final MessageRepository messages;
     private final UserRepository users;
     private final ProjectMemberRepository members;
+    private final TeamMemberRepository teamMembers;
 
-    public MessageController(MessageRepository messages, UserRepository users, ProjectMemberRepository members) {
+    public MessageController(MessageRepository messages, UserRepository users, ProjectMemberRepository members,
+                             TeamMemberRepository teamMembers) {
         this.messages = messages;
         this.users = users;
         this.members = members;
+        this.teamMembers = teamMembers;
     }
 
     private String login(OAuth2User principal) {
@@ -59,17 +65,39 @@ public class MessageController {
         m.setSenderLogin(me);
         m.setBody(req.body().trim());
         if (direct) {
-            if (users.findAll().stream().noneMatch(u -> req.recipientLogin().equalsIgnoreCase(u.getLogin()))) {
-                throw new ResponseStatusException(HttpStatus.NOT_FOUND, "unknown recipient");
-            }
-            m.setRecipientLogin(req.recipientLogin());
+            User recipient = users.findByLoginIgnoreCase(req.recipientLogin().trim())
+                    .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Unknown recipient; they must sign in to the app first"));
+            m.setRecipientLogin(recipient.getLogin());
         } else {
             if (!isMember(req.projectId(), me)) {
                 throw new ResponseStatusException(HttpStatus.FORBIDDEN, "not a project member");
             }
             m.setProjectId(req.projectId());
         }
+
         return messages.save(m);
+    }
+
+    @GetMapping("/messages/contacts")
+    public List<Contact> contacts(@AuthenticationPrincipal OAuth2User principal) {
+        String me = login(principal);
+        var teamIds = teamMembers.findByLoginIgnoreCase(me).stream().map(m -> m.getTeamId()).distinct().toList();
+        var projectIds = members.findByLoginIgnoreCase(me).stream().map(m -> m.getProjectId()).distinct().toList();
+        Map<String, Contact> contacts = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+        if (!teamIds.isEmpty()) {
+            teamMembers.findByTeamIdIn(teamIds).forEach(member -> addContact(contacts, me, member.getLogin()));
+        }
+        if (!projectIds.isEmpty()) {
+            members.findByProjectIdIn(projectIds).forEach(member -> addContact(contacts, me, member.getLogin()));
+        }
+        return List.copyOf(contacts.values());
+    }
+
+    private void addContact(Map<String, Contact> contacts, String me, String login) {
+        if (login == null || login.isBlank() || login.equalsIgnoreCase(me) || contacts.containsKey(login)) return;
+        User user = users.findByLoginIgnoreCase(login).orElse(null);
+        Contact contact = user == null ? new Contact(login, null, false) : new Contact(user.getLogin(), user.getName(), true);
+        contacts.put(login, contact);
     }
 
     @GetMapping("/messages/inbox")
@@ -85,6 +113,7 @@ public class MessageController {
     @GetMapping("/messages/with/{other}")
     public List<Message> conversation(@AuthenticationPrincipal OAuth2User principal, @PathVariable String other) {
         String me = login(principal);
+        other = users.findByLoginIgnoreCase(other).map(User::getLogin).orElse(other);
         return messages.findBySenderLoginAndRecipientLoginOrSenderLoginAndRecipientLoginOrderByCreatedAtAsc(
                 me, other, other, me);
     }

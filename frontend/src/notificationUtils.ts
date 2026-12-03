@@ -2,8 +2,7 @@ import type { Message, TaskItem } from './api'
 import { deadlineState } from './taskUtils.ts'
 
 export function newDirectMessageCount(messages: Message[], previous: Set<number> | null): number {
-  if (!previous) return 0
-  return messages.filter((message) => !message.readAt && !previous.has(message.id)).length
+  return messages.filter((message) => !message.readAt && (!previous || !previous.has(message.id))).length
 }
 
 export function taskNotificationCounts(tasks: TaskItem[], previous: Map<number, string> | null, now: Date) {

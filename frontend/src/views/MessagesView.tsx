@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
-import { api, type Me, type Message, type Project } from '../api'
+import { api, type Me, type Message, type MessageContact, type Project } from '../api'
 
 export default function MessagesView({ me }: { me: Me }) {
   const qc = useQueryClient()
@@ -8,6 +8,7 @@ export default function MessagesView({ me }: { me: Me }) {
   const [body, setBody] = useState('')
 
   const projects = useQuery({ queryKey: ['projects'], queryFn: () => api.get<Project[]>('/api/projects') })
+  const contacts = useQuery({ queryKey: ['message-contacts'], queryFn: () => api.get<MessageContact[]>('/api/messages/contacts') })
   const isChannel = target.startsWith('project:')
   const channelId = isChannel ? Number(target.slice(8)) : null
   const person = !isChannel ? target.trim() : ''
@@ -63,10 +64,21 @@ export default function MessagesView({ me }: { me: Me }) {
 
       <h2>Conversation</h2>
       {projects.error && <p className="bad">Could not load project channels: {projects.error.message}</p>}
+      {contacts.error && <p className="bad">Could not load team members: {contacts.error.message}</p>}
       <div className="row">
+        <select aria-label="Select a team or project member" value={contacts.data?.some((contact) => contact.registered && contact.login === person) ? person : ''}
+          disabled={send.isPending || contacts.isLoading} onChange={(e) => setTarget(e.target.value)}>
+          <option value="">Select a team or project member…</option>
+          {contacts.data?.map((contact) => (
+            <option key={contact.login} value={contact.login} disabled={!contact.registered}>
+              {contact.name ? `${contact.name} (${contact.login})` : contact.login}{!contact.registered ? ' — not signed in yet' : ''}
+            </option>
+          ))}
+        </select>
         <input
           className="grow"
-          placeholder="GitHub login…"
+          aria-label="GitHub login"
+          placeholder="or enter a GitHub login…"
           value={isChannel ? '' : target}
           disabled={send.isPending}
           onChange={(e) => setTarget(e.target.value)}
@@ -76,6 +88,7 @@ export default function MessagesView({ me }: { me: Me }) {
           {projects.data?.map((p) => <option key={p.id} value={`project:${p.id}`}>{p.name ?? `#${p.id}`}</option>)}
         </select>
       </div>
+      <p className="no">Members must sign in to the app before they can receive a direct message.</p>
       {thread.error && <p className="bad">{String(thread.error)}</p>}
       <div className="chat">
         {!target && <span className="no">Choose a recipient or project channel to start a conversation.</span>}

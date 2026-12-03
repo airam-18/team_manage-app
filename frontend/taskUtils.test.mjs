@@ -22,10 +22,11 @@ test('sorts open work by deadline with completed and undated tasks last', () => 
   assert.deepEqual(tasks.map((item) => item.id), [1, 2, 3, 4])
 })
 
-test('alerts about new unread direct messages but not the initial inbox', () => {
+test('alerts about unread direct messages on initial load and new arrivals', () => {
   const inbox = [{ id: 1, readAt: null }, { id: 2, readAt: null }, { id: 3, readAt: '2026-12-03' }]
-  assert.equal(newDirectMessageCount(inbox, null), 0)
+  assert.equal(newDirectMessageCount(inbox, null), 2)
   assert.equal(newDirectMessageCount(inbox, new Set([1])), 1)
+  assert.equal(newDirectMessageCount(inbox, new Set([1, 2, 3])), 0)
 })
 
 test('alerts about new assignments and deadline state changes without repeated notices', () => {

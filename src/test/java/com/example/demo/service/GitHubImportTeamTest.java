@@ -2,6 +2,7 @@ package com.example.demo.service;
 
 import com.example.demo.model.Project;
 import com.example.demo.model.ProjectMember;
+import com.example.demo.model.Role;
 import com.example.demo.model.User;
 import com.example.demo.repository.ProjectMemberRepository;
 import com.example.demo.repository.ProjectRepository;
@@ -38,8 +39,16 @@ class GitHubImportTeamTest {
         user.setLogin("owner");
         user.setGithubToken("test-token");
         when(projects.findById(1L)).thenReturn(Optional.of(project));
+        ProjectMember existing = new ProjectMember();
+        existing.setLogin("Alice");
+        existing.setProjectRole(Role.TEAM_LEAD);
+        when(members.findByProjectIdAndLoginIgnoreCase(1L, "alice")).thenReturn(Optional.of(existing));
         server.expect(requestTo("https://api.github.com/repos/owner/repo/collaborators?per_page=100&page=1"))
-                .andRespond(withSuccess("[{\"login\":\"alice\",\"avatar_url\":\"https://example.test/a\"}]", MediaType.APPLICATION_JSON));
+                .andRespond(withSuccess("""
+                        [{"login":"alice","type":"User","avatar_url":"https://example.test/a"},
+                         {"login":"ALICE","type":"User"},
+                         {"login":"assistant[bot]","type":"Bot"}]
+                        """, MediaType.APPLICATION_JSON));
         server.expect(requestTo("https://api.github.com/repos/owner/repo/issues?state=all&per_page=100&page=1"))
                 .andRespond(withSuccess("[]", MediaType.APPLICATION_JSON));
         server.expect(requestTo("https://api.github.com/repos/owner/repo/pulls?state=all&per_page=100&page=1"))
@@ -50,8 +59,40 @@ class GitHubImportTeamTest {
         org.junit.jupiter.api.Assertions.assertEquals(1, result.members());
         var captor = org.mockito.ArgumentCaptor.forClass(ProjectMember.class);
         verify(members).save(captor.capture());
-        org.junit.jupiter.api.Assertions.assertEquals("alice", captor.getValue().getLogin());
+        org.junit.jupiter.api.Assertions.assertEquals("Alice", captor.getValue().getLogin());
+        org.junit.jupiter.api.Assertions.assertEquals(Role.TEAM_LEAD, captor.getValue().getProjectRole());
         verify(teamService).syncMembers(project);
+        server.verify();
+    }
+
+    @Test
+    void importsCollaboratorsBeyondFivePages() {
+        ProjectRepository projects = mock(ProjectRepository.class);
+        ProjectMemberRepository members = mock(ProjectMemberRepository.class);
+        RestClient.Builder builder = RestClient.builder();
+        MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
+        Project project = new Project();
+        project.setGithubRepo("owner/repo");
+        when(projects.findById(1L)).thenReturn(Optional.of(project));
+        for (int page = 1; page <= 6; page++) {
+            String body = page < 6
+                    ? "[" + java.util.stream.IntStream.range(0, 100)
+                        .mapToObj(i -> "{\"login\":\"user" + i + "\",\"type\":\"User\"}")
+                        .collect(java.util.stream.Collectors.joining(",")) + "]"
+                    : "[{\"login\":\"last\",\"type\":\"User\"}]";
+            server.expect(requestTo("https://api.github.com/repos/owner/repo/collaborators?per_page=100&page=" + page))
+                    .andRespond(withSuccess(body, MediaType.APPLICATION_JSON));
+        }
+        server.expect(requestTo("https://api.github.com/repos/owner/repo/issues?state=all&per_page=100&page=1"))
+                .andRespond(withSuccess("[]", MediaType.APPLICATION_JSON));
+        server.expect(requestTo("https://api.github.com/repos/owner/repo/pulls?state=all&per_page=100&page=1"))
+                .andRespond(withSuccess("[]", MediaType.APPLICATION_JSON));
+        User user = new User();
+        user.setGithubToken("test-token");
+        var result = new GitHubImportService(projects, mock(TaskRepository.class), members,
+                mock(ActivityService.class), mock(ProjectTeamService.class), builder).importProject(1L, user);
+        org.junit.jupiter.api.Assertions.assertEquals(101, result.members());
+        verify(members).findByProjectIdAndLoginIgnoreCase(1L, "last");
         server.verify();
     }
 

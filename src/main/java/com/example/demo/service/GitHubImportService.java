@@ -13,17 +13,19 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientResponseException;
+import org.springframework.web.client.RestClientException;
 import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.databind.JsonNode;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.LinkedHashMap;
+import java.util.Locale;
+import java.util.Map;
 
-/** Imports repository collaborators, issues and pull requests using the signed-in user's GitHub token. */
+/** Imports repository members, issues and pull requests using the signed-in user's GitHub token. */
 @Service
 public class GitHubImportService {
-
-    private static final int MAX_PAGES = 5;
 
     public record ImportResult(int members, int issues, int pullRequests) {}
 
@@ -68,15 +70,23 @@ public class GitHubImportService {
         }
         RestClient gh = client(user);
 
-        int memberCount = 0;
-        for (JsonNode c : getPages(gh, "/repos/" + repo + "/collaborators?per_page=100")) {
+        Map<String, JsonNode> people = new LinkedHashMap<>();
+        for (JsonNode person : getPages(gh, "/repos/" + repo + "/collaborators?per_page=100")) {
+            if ("Bot".equalsIgnoreCase(person.path("type").asString(""))) continue;
+            String login = person.path("login").asString("");
+            if (login.isBlank()) {
+                throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "GitHub returned a collaborator without a login");
+            }
+            people.putIfAbsent(login.toLowerCase(Locale.ROOT), person);
+        }
+        int memberCount = people.size();
+        for (JsonNode c : people.values()) {
             String login = c.path("login").asString();
-            ProjectMember m = members.findByProjectIdAndLogin(projectId, login).orElseGet(ProjectMember::new);
+            ProjectMember m = members.findByProjectIdAndLoginIgnoreCase(projectId, login).orElseGet(ProjectMember::new);
             m.setProjectId(projectId);
-            m.setLogin(login);
+            if (m.getLogin() == null) m.setLogin(login);
             m.setAvatarUrl(c.path("avatar_url").asString(null));
             members.save(m);
-            memberCount++;
         }
 
         int issueCount = 0;
@@ -140,14 +150,23 @@ public class GitHubImportService {
     private List<JsonNode> getPages(RestClient gh, String path) {
         List<JsonNode> all = new ArrayList<>();
         try {
-            for (int page = 1; page <= MAX_PAGES; page++) {
-                JsonNode body = gh.get().uri(path + "&page=" + page).retrieve().body(JsonNode.class);
-                if (body == null || body.size() == 0) break;
+            for (int page = 1; ; page++) {
+                var response = gh.get().uri(path + "&page=" + page).retrieve().toEntity(JsonNode.class);
+                if (response.getStatusCode().value() == 202) {
+                    throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "GitHub is preparing data; retry the import shortly");
+                }
+                JsonNode body = response.getBody();
+                if (body == null || !body.isArray()) {
+                    throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "GitHub returned an invalid list for " + path);
+                }
+                if (body.size() == 0) break;
                 body.forEach(all::add);
                 if (body.size() < 100) break;
             }
         } catch (RestClientResponseException e) {
-            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "GitHub API error: " + e.getStatusCode());
+            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "GitHub API error for " + path + ": " + e.getStatusCode());
+        } catch (RestClientException e) {
+            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Could not reach GitHub for " + path, e);
         }
         return all;
     }

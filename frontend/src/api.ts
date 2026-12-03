@@ -105,6 +105,12 @@ export interface Message {
   readAt: string | null
 }
 
+export interface MessageContact {
+  login: string
+  name: string | null
+  registered: boolean
+}
+
 export class ApiError extends Error {
   status: number
   constructor(status: number, message: string) {

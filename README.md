@@ -68,6 +68,8 @@ from GitHub** in Projects or Tasks to retry or refresh it later. Existing GitHub
 issues and pull requests appear in the project's Tasks list after a successful
 import. GitHub must allow the signed-in user
 to list the repository's collaborators; otherwise the import reports an error.
+Only repository collaborators are imported, not contributors; GitHub bot
+accounts are excluded. Outside collaborators with repository access are included.
 Select the project name to link an existing team or create one. Imported project
 members are added to that team, including when a team is linked after import.
 Sync only adds members: it never removes existing team members. Unlink a team
@@ -87,8 +89,13 @@ local date, with due soon meaning today through seven days from today.
 My work lists your open assignments and lets you change manual task statuses.
 GitHub issues and pull requests remain read-only in the task list.
 
-While the app is open, it checks for new direct inbox messages every 15 seconds
+In Messages, choose a member of a shared team or project, or enter a GitHub login.
+Members who have not signed in cannot receive direct messages; the Render
+allowlist also determines who can sign in.
+
+While the app is open, it checks for direct inbox messages every 15 seconds
 and assignment or deadline changes every 30 seconds. Pop-ups link to Messages
-or My work. They are in-app notifications, not system notifications, and do
+or My work, including unread direct messages when the app opens. They are
+in-app notifications, not system notifications, and do
 not cover project-channel messages. They currently use the existing HTTP API,
 not RMI callbacks; messages and tasks remain available in their respective views.

@@ -10,18 +10,16 @@ export default function WorkspaceNotifications({ navigate }: { navigate: (tab: '
   const nextId = useRef(0)
   const previousMessages = useRef<Set<number> | null>(null)
   const previousTasks = useRef<Map<number, string> | null>(null)
-  const inbox = useQuery({ queryKey: ['inbox'], queryFn: () => api.get<Message[]>('/api/messages/inbox'), refetchInterval: 15000 })
+  const inbox = useQuery({ queryKey: ['inbox'], queryFn: () => api.get<Message[]>('/api/messages/inbox'), refetchInterval: 15000, refetchIntervalInBackground: true })
   const work = useQuery({ queryKey: ['my-tasks'], queryFn: () => api.get<MyTasks>('/api/me/tasks'), refetchInterval: 30000 })
 
   useEffect(() => {
     if (!inbox.data) return
     const current = new Set(inbox.data.map((message) => message.id))
-    if (previousMessages.current) {
-      const count = newDirectMessageCount(inbox.data, previousMessages.current)
-      if (count) {
-        const id = ++nextId.current
-        setNotices((items) => [...items, { id, text: `${count} new direct ${count === 1 ? 'message' : 'messages'}.`, destination: 'messages' }])
-      }
+    const count = newDirectMessageCount(inbox.data, previousMessages.current)
+    if (count) {
+      const id = ++nextId.current
+      setNotices((items) => [...items, { id, text: `${count} unread direct ${count === 1 ? 'message' : 'messages'}.`, destination: 'messages' }])
     }
     previousMessages.current = current
   }, [inbox.data, inbox.dataUpdatedAt])
