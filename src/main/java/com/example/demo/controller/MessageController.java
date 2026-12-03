@@ -46,7 +46,7 @@ public class MessageController {
     }
 
     private boolean isMember(Long projectId, String login) {
-        return members.findByProjectIdAndLogin(projectId, login).isPresent();
+        return members.findByProjectIdAndLoginIgnoreCase(projectId, login).isPresent();
     }
 
     @PostMapping("/messages")

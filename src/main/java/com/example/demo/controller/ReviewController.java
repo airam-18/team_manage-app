@@ -61,7 +61,7 @@ public class ReviewController {
         if (!"PULL_REQUEST".equals(t.getKind()) || t.getProjectId() == null || t.getGithubNumber() == null) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Task is not an imported pull request");
         }
-        if (members.findByProjectIdAndLogin(t.getProjectId(), me.getLogin()).isEmpty()) {
+        if (members.findByProjectIdAndLoginIgnoreCase(t.getProjectId(), me.getLogin()).isEmpty()) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Not a project member");
         }
         return t;
@@ -99,7 +99,7 @@ public class ReviewController {
                               @RequestBody ReviewRequest req) {
         User me = current(principal);
         Task t = pullRequestTask(id, me);
-        if (req.reviewer() == null || members.findByProjectIdAndLogin(t.getProjectId(), req.reviewer()).isEmpty()) {
+        if (req.reviewer() == null || members.findByProjectIdAndLoginIgnoreCase(t.getProjectId(), req.reviewer()).isEmpty()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Reviewer must be a project member");
         }
         try {

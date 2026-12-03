@@ -94,7 +94,7 @@ public class TaskManagementService {
             throw new TaskOperationException(TaskOperationException.Reason.INVALID, "Title must be 1 to 255 characters");
         }
         String login = assignee == null || assignee.isBlank() ? null : assignee.trim();
-        if (login != null && members.findByProjectIdAndLogin(projectId, login).isEmpty()) {
+        if (login != null && members.findByProjectIdAndLoginIgnoreCase(projectId, login).isEmpty()) {
             throw new TaskOperationException(TaskOperationException.Reason.INVALID, "Assignee must be a project member");
         }
         return login;

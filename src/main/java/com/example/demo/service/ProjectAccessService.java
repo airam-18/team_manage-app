@@ -33,7 +33,7 @@ public class ProjectAccessService {
     public Project requireVisible(Long id, User user) {
         Project project = projects.findById(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Project not found"));
-        if (user.getRole() != Role.ADMIN && members.findByProjectIdAndLogin(id, user.getLogin()).isEmpty()) {
+        if (user.getRole() != Role.ADMIN && members.findByProjectIdAndLoginIgnoreCase(id, user.getLogin()).isEmpty()) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Not a project member");
         }
         return project;

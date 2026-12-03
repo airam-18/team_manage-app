@@ -44,7 +44,7 @@ public class GitHubViewController {
         User user = access.current(principal);
         List<Project> visibleProjects = user.getRole() == Role.ADMIN
                 ? projects.findAll()
-                : projects.findAllById(members.findByLogin(user.getLogin()).stream()
+                : projects.findAllById(members.findByLoginIgnoreCase(user.getLogin()).stream()
                         .map(ProjectMember::getProjectId).toList());
         List<ProjectView> p = visibleProjects.stream()
                 .map((Project x) -> new ProjectView(x.getId(), x.getName(), x.getGithubRepo(), x.getGithubRepo() != null))

@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { api, type ProjectDetails, type Team } from '../api'
 
-export default function TeamsView({ canManage }: { canManage: boolean }) {
+export default function TeamsView({ canManage, isAdmin }: { canManage: boolean; isAdmin: boolean }) {
   const qc = useQueryClient()
   const [name, setName] = useState('')
   const [lead, setLead] = useState('')
@@ -67,6 +67,7 @@ export default function TeamsView({ canManage }: { canManage: boolean }) {
               <button onClick={() => { if (confirm(`Delete team ${t.name}?`)) remove.mutate(t.id) }}>Delete team</button>
             </div>
           )}
+          {isAdmin && projects.data && <TeamProjectInvitation team={t} projects={projects.data} />}
         </section>
       )) : <p className="no">No teams available.</p>}
       {canManage && <p className="no">To link a team and add project members, open Projects, select the project name, choose its team and select Save team.</p>}
@@ -82,5 +83,69 @@ export default function TeamsView({ canManage }: { canManage: boolean }) {
         </>
       )}
     </>
+  )
+}
+
+function TeamProjectInvitation({ team, projects }: { team: Team; projects: ProjectDetails[] }) {
+  const qc = useQueryClient()
+  const [login, setLogin] = useState('')
+  const [projectId, setProjectId] = useState('')
+  const [permission, setPermission] = useState('')
+  const [notice, setNotice] = useState('')
+  const linked = projects.filter((project) => project.teamId === team.id && project.githubRepo)
+  const selectedProject = linked.find((project) => String(project.id) === projectId)
+  const invite = useMutation({
+    mutationFn: () => api.post<{ login: string; githubStatus: 'invited' | 'pending' | 'existing' }>(
+      `/api/github/projects/${projectId}/invitations`,
+      { teamId: team.id, login, repoFullName: selectedProject?.githubRepo, permission },
+    ),
+    onSuccess: (result) => {
+      const githubMessage = result.githubStatus === 'invited'
+        ? 'GitHub invitation sent; the recipient must accept it.'
+        : result.githubStatus === 'pending'
+          ? 'A GitHub invitation is already pending; its permissions were not changed.'
+          : 'GitHub access already exists; check its current permissions on GitHub.'
+      setNotice(`${result.login} has access to the project in this app. ${githubMessage}`)
+      qc.invalidateQueries({ queryKey: ['members', Number(projectId)] })
+      qc.invalidateQueries({ queryKey: ['team', Number(projectId)] })
+      qc.invalidateQueries({ queryKey: ['activity', Number(projectId)] })
+    },
+    onError: (error: Error) => setNotice(error.message),
+  })
+
+  if (!linked.length) return null
+  return (
+    <form onSubmit={(event) => {
+      event.preventDefault()
+      if (login && selectedProject && permission) { setNotice(''); invite.mutate() }
+    }}>
+      <h3>Add a team member to a project and invite on GitHub</h3>
+      <div className="row">
+        <label>Team member{' '}
+          <select value={login} onChange={(event) => setLogin(event.target.value)} disabled={invite.isPending}>
+            <option value="">Choose a member</option>
+            {team.members.map((member) => <option key={member} value={member}>{member}</option>)}
+          </select>
+        </label>
+        <label>Project and repository{' '}
+          <select value={projectId} onChange={(event) => setProjectId(event.target.value)} disabled={invite.isPending}>
+            <option value="">Choose a project</option>
+            {linked.map((project) => <option key={project.id} value={project.id}>{project.name ?? `#${project.id}`} ({project.githubRepo})</option>)}
+          </select>
+        </label>
+        <label>GitHub permission{' '}
+          <select value={permission} onChange={(event) => setPermission(event.target.value)} disabled={invite.isPending}>
+            <option value="">Choose access</option>
+            <option value="read">Read</option>
+            <option value="write">Write</option>
+          </select>
+        </label>
+        <button disabled={!login || !selectedProject || !permission || invite.isPending}>
+          {invite.isPending ? 'Inviting...' : 'Add to project and invite'}
+        </button>
+      </div>
+      <p className="no">Requires GitHub repository administrator access. Personal repositories only support write access for collaborators.</p>
+      {notice && <p role="status" className={invite.isError ? 'bad' : 'ok'}>{notice}</p>}
+    </form>
   )
 }

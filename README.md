@@ -84,6 +84,19 @@ Sync only adds members: it never removes existing team members. Administrators
 see all teams; other users see teams they belong to or that are linked to a
 project they belong to. Unlink a team from all projects before deleting it.
 
+Adding a person to a team alone does not grant project or GitHub access. An app
+administrator can select a team member and one linked GitHub project in **Teams**,
+choose read or write, and add them to that project while inviting them to the
+repository. The signed-in administrator must also have GitHub administrator
+access to that repository. GitHub invitations must be accepted by the recipient;
+organization policies may prevent them. GitHub personal repositories do not
+support read-only collaborator invitations; use write or an organization
+repository. Existing collaborators and pending invitations are not deliberately
+changed; check their permissions on GitHub. App access is granted after GitHub
+accepts the request, even while the invitation is pending. If app membership
+cannot be saved after a GitHub request, check GitHub before retrying. Members
+must sign in to the app with the selected GitHub account to use their access.
+
 Administrators can also add a registered app user under **Projects → project
 name → Members**. The user must sign in first. Adding a project member grants access to the project in this app,
 but does not grant access to the GitHub repository. Once added, they appear in

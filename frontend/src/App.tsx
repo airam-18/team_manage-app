@@ -116,7 +116,7 @@ export default function App() {
           {tab === 'messages' && <MessagesView me={user} />}
           {tab === 'notifications' && <NotificationsView navigate={setTab} />}
           {tab === 'projects' && <ProjectsView canManage={canManage} isAdmin={user.role === 'ADMIN'} />}
-          {tab === 'teams' && <TeamsView canManage={canManage} />}
+          {tab === 'teams' && <TeamsView canManage={canManage} isAdmin={user.role === 'ADMIN'} />}
           {tab === 'admin' && <AdminView me={user} />}
         </main>
       </div>

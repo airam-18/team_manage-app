@@ -26,7 +26,7 @@ class TaskManagementServiceTest {
     @Test
     void createsAssignedTaskAndRecordsActivity() throws Exception {
         when(projects.existsById(3L)).thenReturn(true);
-        when(members.findByProjectIdAndLogin(3L, "alice")).thenReturn(Optional.of(new ProjectMember()));
+        when(members.findByProjectIdAndLoginIgnoreCase(3L, "alice")).thenReturn(Optional.of(new ProjectMember()));
         when(tasks.save(any(Task.class))).thenAnswer(invocation -> {
             Task task = invocation.getArgument(0);
             task.setId(42L);
@@ -106,7 +106,7 @@ class TaskManagementServiceTest {
         task.setKind("TASK");
         task.setStatus("TODO");
         when(tasks.findById(42L)).thenReturn(Optional.of(task));
-        when(members.findByProjectIdAndLogin(3L, "alice")).thenReturn(Optional.of(new ProjectMember()));
+        when(members.findByProjectIdAndLoginIgnoreCase(3L, "alice")).thenReturn(Optional.of(new ProjectMember()));
         TaskData result = service.edit(3L, 42L, " New title ", "alice", LocalDate.of(2030, 1, 1), "alice");
         assertEquals("New title", result.title());
         assertEquals("alice", result.assigneeLogin());

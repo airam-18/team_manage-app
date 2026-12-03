@@ -34,7 +34,7 @@ class GitHubViewControllerTest {
         Task task = new Task();
         task.setId(3L);
         when(access.current(principal)).thenReturn(user);
-        when(members.findByLogin("alice")).thenReturn(List.of(member));
+        when(members.findByLoginIgnoreCase("alice")).thenReturn(List.of(member));
         when(projects.findAllById(List.of(1L))).thenReturn(List.of(project));
         when(tasks.findByProjectId(1L)).thenReturn(List.of(task));
 

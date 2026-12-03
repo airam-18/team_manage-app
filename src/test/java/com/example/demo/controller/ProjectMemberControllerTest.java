@@ -69,7 +69,7 @@ class ProjectMemberControllerTest {
 
         TaskRepository tasks = mock(TaskRepository.class);
         when(projects.existsById(1L)).thenReturn(true);
-        when(members.findByProjectIdAndLogin(1L, "alice")).thenReturn(Optional.of(member));
+        when(members.findByProjectIdAndLoginIgnoreCase(1L, "alice")).thenReturn(Optional.of(member));
         when(tasks.save(any(Task.class))).thenAnswer(invocation -> invocation.getArgument(0));
         var task = new TaskManagementService(projects, members, tasks, activity, mock(TaskNotificationService.class)).create(1L, "Work", "alice", null, "admin");
         assertEquals("alice", task.assigneeLogin());

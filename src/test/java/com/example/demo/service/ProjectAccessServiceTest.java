@@ -31,7 +31,7 @@ class ProjectAccessServiceTest {
 
         user.setRole(Role.TEAM_LEAD);
         user.setLogin("member");
-        when(members.findByProjectIdAndLogin(1L, "member")).thenReturn(Optional.of(new ProjectMember()));
+        when(members.findByProjectIdAndLoginIgnoreCase(1L, "member")).thenReturn(Optional.of(new ProjectMember()));
         assertSame(project, access.requireVisible(1L, user));
     }
 

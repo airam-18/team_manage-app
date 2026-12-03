@@ -74,7 +74,7 @@ public class ProjectController {
     public List<Project> list(@AuthenticationPrincipal OAuth2User principal) {
         User me = current(principal);
         if (me.getRole() == Role.ADMIN) return projects.findAll();
-        List<Long> ids = members.findByLogin(me.getLogin()).stream().map(ProjectMember::getProjectId).toList();
+        List<Long> ids = members.findByLoginIgnoreCase(me.getLogin()).stream().map(ProjectMember::getProjectId).toList();
         return projects.findAllById(ids);
     }
 
@@ -168,7 +168,7 @@ public class ProjectController {
         User me = current(principal);
         requireVisible(id, me);
         if (req.role() == null) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "role required");
-        ProjectMember m = members.findByProjectIdAndLogin(id, login)
+        ProjectMember m = members.findByProjectIdAndLoginIgnoreCase(id, login)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Not a project member"));
         m.setProjectRole(req.role());
         activityLog.record(id, null, me.getLogin(), "ROLE_CHANGED", login + " is now " + req.role() + " on this project");
