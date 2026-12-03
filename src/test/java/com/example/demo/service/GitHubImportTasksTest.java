@@ -63,11 +63,11 @@ class GitHubImportTasksTest {
         User user = new User();
         user.setGithubToken("test-token");
         GitHubImportService importer = new GitHubImportService(projects, tasks, members,
-                mock(ActivityService.class), mock(ProjectTeamService.class), builder);
-        assertEquals(1, importer.importProject(1L, user).issues());
-        assertEquals(1, importer.importProject(1L, user).pullRequests());
+                mock(ActivityService.class), mock(ProjectTeamService.class), mock(TaskNotificationService.class), builder);
+        assertEquals(1, importer.importProject(1L, user, "owner/repo", List.of()).issues());
+        assertEquals(1, importer.importProject(1L, user, "owner/repo", List.of()).pullRequests());
         assertEquals(2, stored.size());
-        TaskManagementService taskService = new TaskManagementService(projects, members, tasks, mock(ActivityService.class));
+        TaskManagementService taskService = new TaskManagementService(projects, members, tasks, mock(ActivityService.class), mock(TaskNotificationService.class));
         var result = taskService.list(1L);
         assertEquals(2, result.size());
         assertTrue(result.stream().anyMatch(task -> "ISSUE".equals(task.kind())

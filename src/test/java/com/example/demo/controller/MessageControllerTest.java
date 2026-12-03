@@ -12,6 +12,7 @@ import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.springframework.security.oauth2.core.user.OAuth2User;
+import org.springframework.web.server.ResponseStatusException;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
@@ -47,7 +48,7 @@ class MessageControllerTest {
         OAuth2User recipientPrincipal = mock(OAuth2User.class);
         when(recipientPrincipal.getAttribute("appUserId")).thenReturn(2L);
         when(users.findById(2L)).thenReturn(Optional.of(recipient));
-        when(messages.findByRecipientLoginOrderByCreatedAtDesc("Alice")).thenReturn(List.of(message));
+        when(messages.findByRecipientLoginIgnoreCaseOrderByCreatedAtDesc("Alice")).thenReturn(List.of(message));
         assertEquals(List.of(message), controller.inbox(recipientPrincipal));
         when(messages.findById(3L)).thenReturn(Optional.of(message));
         assertNotNull(controller.markRead(recipientPrincipal, 3L).getReadAt());
@@ -78,5 +79,16 @@ class MessageControllerTest {
                 new MessageController.Contact("bob", null, false)), controller.contacts(principal));
         verify(teams).findByTeamIdIn(List.of(10L));
         verify(projects).findByProjectIdIn(List.of(20L));
+    }
+
+    @Test
+    void allowsRecipientCaseDifferencesButRejectsOtherReaders() {
+        signedInAs("Alice");
+        Message message = new Message();
+        message.setRecipientLogin("alice");
+        when(messages.findById(3L)).thenReturn(Optional.of(message));
+        assertNotNull(controller.markRead(principal, 3L).getReadAt());
+        message.setRecipientLogin("bob");
+        assertThrows(ResponseStatusException.class, () -> controller.markRead(principal, 3L));
     }
 }

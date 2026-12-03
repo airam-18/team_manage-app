@@ -62,6 +62,7 @@ export interface TaskItem {
   githubNumber: number | null
   title: string | null
   status: string | null
+  priority: string | null
   githubUrl: string | null
   assigneeLogin: string | null
   reviewer: string | null

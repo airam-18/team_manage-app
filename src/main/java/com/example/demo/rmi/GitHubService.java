@@ -18,7 +18,13 @@ public interface GitHubService extends Remote {
     TaskData createTask(long projectId, String title, String assignee, LocalDate deadline, String actor)
             throws RemoteException, TaskOperationException;
 
+    TaskData createTaskWithPriority(long projectId, String title, String assignee, LocalDate deadline, String priority, String actor)
+            throws RemoteException, TaskOperationException;
+
     TaskData editTask(long projectId, long taskId, String title, String assignee, LocalDate deadline, String actor)
+            throws RemoteException, TaskOperationException;
+
+    TaskData editTaskWithPriority(long projectId, long taskId, String title, String assignee, LocalDate deadline, String priority, String actor)
             throws RemoteException, TaskOperationException;
 
     TaskData updateTaskStatus(long projectId, long taskId, String status, String actor)

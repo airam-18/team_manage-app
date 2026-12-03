@@ -1,19 +1,9 @@
-import type { Message, TaskItem } from './api'
-import { deadlineState } from './taskUtils.ts'
+import type { Message } from './api'
 
 export function newDirectMessageCount(messages: Message[], previous: Set<number> | null): number {
-  return messages.filter((message) => !message.readAt && (!previous || !previous.has(message.id))).length
+  return messages.filter((message) => message.senderLogin !== 'system' && !message.readAt && (!previous || !previous.has(message.id))).length
 }
 
-export function taskNotificationCounts(tasks: TaskItem[], previous: Map<number, string> | null, now: Date) {
-  let newAssignments = 0
-  let due = 0
-  const current = new Map<number, string>()
-  for (const task of tasks) {
-    const state = deadlineState(task, now)
-    current.set(task.id, state)
-    if (previous && !previous.has(task.id)) newAssignments++
-    if ((state === 'overdue' || state === 'soon') && (!previous || previous.get(task.id) !== state)) due++
-  }
-  return { current, newAssignments, due }
+export function newTaskNotificationCount(messages: Message[], previous: Set<number> | null): number {
+  return messages.filter((message) => message.senderLogin === 'system' && !message.readAt && (!previous || !previous.has(message.id))).length
 }

@@ -7,12 +7,14 @@ import com.example.demo.rmi.GitHubService;
 import com.example.demo.rmi.TaskData;
 import com.example.demo.rmi.TaskOperationException;
 import com.example.demo.service.ProjectAccessService;
+import com.example.demo.service.TaskNotificationService;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.core.user.OAuth2User;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.rmi.RemoteException;
 import java.rmi.registry.LocateRegistry;
@@ -29,26 +31,32 @@ public class GitHubRestController {
     public record PullRequestRequest(String pullRequestUrl) {}
     public record ReviewRequest(String reviewer) {}
     public record StatusRequest(String status) {}
-    public record TaskCreateRequest(String title, String assigneeLogin, LocalDate deadline) {}
+    public record TaskCreateRequest(String title, String assigneeLogin, LocalDate deadline, String priority) {}
 
     private final int rmiPort;
     private final TaskRepository tasks;
     private final ProjectAccessService access;
+    private final TaskNotificationService notifications;
 
-    public GitHubRestController(@Value("${rmi.port:1099}") int rmiPort, TaskRepository tasks, ProjectAccessService access) {
+    public GitHubRestController(@Value("${rmi.port:1099}") int rmiPort, TaskRepository tasks, ProjectAccessService access,
+                                TaskNotificationService notifications) {
         this.rmiPort = rmiPort;
         this.tasks = tasks;
         this.access = access;
+        this.notifications = notifications;
     }
 
     @PostMapping("/tasks")
+    @Transactional
     public Task createTask(@RequestBody Task task, @AuthenticationPrincipal OAuth2User principal) {
         if (task.getProjectId() == null) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "projectId required");
         }
         access.requireVisible(task.getProjectId(), access.current(principal));
         task.setId(0);
-        return tasks.save(task);
+        task = tasks.save(task);
+        notifications.assignmentChanged(task, null);
+        return task;
     }
 
     @GetMapping("/projects/{id}/tasks")
@@ -63,7 +71,7 @@ public class GitHubRestController {
                                       @AuthenticationPrincipal OAuth2User principal) {
         User user = access.current(principal);
         access.requireVisible(id, user);
-        return taskCall(service -> service.createTask(id, req.title(), req.assigneeLogin(), req.deadline(), user.getLogin()));
+        return taskCall(service -> service.createTaskWithPriority(id, req.title(), req.assigneeLogin(), req.deadline(), req.priority(), user.getLogin()));
     }
 
     @PostMapping("/projects/{projectId}/tasks/{taskId}/status")
@@ -81,8 +89,8 @@ public class GitHubRestController {
                                     @AuthenticationPrincipal OAuth2User principal) {
         User user = access.current(principal);
         access.requireVisible(projectId, user);
-        return taskCall(service -> service.editTask(projectId, taskId, req.title(), req.assigneeLogin(),
-                req.deadline(), user.getLogin()));
+        return taskCall(service -> service.editTaskWithPriority(projectId, taskId, req.title(), req.assigneeLogin(),
+                req.deadline(), req.priority(), user.getLogin()));
     }
 
     @PostMapping("/projects/{id}/github/connect")

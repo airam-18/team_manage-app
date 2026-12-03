@@ -63,8 +63,13 @@ database changes and backup arrangements before deploying.
 
 ## GitHub collaborators and teams
 
-Connecting a repository from the Projects page starts an import. Use **Import
-from GitHub** in Projects or Tasks to retry or refresh it later. Existing GitHub
+Connecting a repository from the Projects page opens a collaborator review.
+Choose whom to add, then confirm the import. Use **Import from GitHub** in
+Projects or Tasks to review and refresh it later. All eligible collaborators
+are selected by default; deselect anyone you don't want to add. Refreshing the
+preview selects everyone again. Existing project and team members are not
+removed if deselected. To import only issues and pull requests, clear all
+collaborators before confirming. Existing GitHub
 issues and pull requests appear in the project's Tasks list after a successful
 import. GitHub must allow the signed-in user
 to list the repository's collaborators; otherwise the import reports an error.
@@ -86,6 +91,13 @@ the task assignee list. Existing linked teams are synchronized additively.
 The Tasks page can filter by status, assignee, deadline or search. Open tasks
 are shown in deadline order; overdue and due-soon counts use your browser's
 local date, with due soon meaning today through seven days from today.
+Switch between the board and list views. On the board, use **Move to** to change
+a manual task's status; **Edit** opens its details in the list. Manual tasks
+can have low, medium or high priority and can be filtered by priority. Existing
+tasks without a priority are treated as medium; imported GitHub items have no
+app priority and remain read-only.
+The calendar view shows filtered tasks on their deadline dates. Use its month
+controls to navigate; tasks without a deadline are counted but not plotted.
 My work lists your open assignments and lets you change manual task statuses.
 GitHub issues and pull requests remain read-only in the task list.
 
@@ -93,9 +105,15 @@ In Messages, choose a member of a shared team or project, or enter a GitHub logi
 Members who have not signed in cannot receive direct messages; the Render
 allowlist also determines who can sign in.
 
-While the app is open, it checks for direct inbox messages every 15 seconds
-and assignment or deadline changes every 30 seconds. Pop-ups link to Messages
-or My work, including unread direct messages when the app opens. They are
-in-app notifications, not system notifications, and do
-not cover project-channel messages. They currently use the existing HTTP API,
-not RMI callbacks; messages and tasks remain available in their respective views.
+The Notifications page keeps direct messages and task alerts in a persistent
+inbox. Marking an item read or dismissing it also marks the corresponding inbox message read;
+read items remain under **All**. Assignment alerts are created for new or
+changed assignees, including imported GitHub items when refreshed. The server
+checks deadlines every 15 minutes by default and sends one alert when a task
+is due within seven days and another when it becomes overdue. The server's
+local date is used, and checks run only while the server is running.
+
+While the app is open, it checks for inbox updates every 15 seconds and shows
+pop-ups for unread items. Dismissing a pop-up does not mark its item read.
+These are in-app notifications, not system notifications; project-channel
+messages are not included. They use the HTTP API, not RMI callbacks.

@@ -38,7 +38,7 @@ class RmiConnectionTest {
             GitHubService client = (GitHubService) LocateRegistry.getRegistry("127.0.0.1", registryPort)
                     .lookup(GitHubService.BIND_NAME);
             assertEquals("Team Management RMI service is available", client.ping());
-            TaskData task = new TaskData(5, 7L, "Task", "TODO", "TASK", null, null, null, null, null, false);
+            TaskData task = new TaskData(5, 7L, "Task", "TODO", "TASK", null, null, null, null, null, false, "MEDIUM");
             when(taskManagement.list(7)).thenReturn(List.of(task));
             assertEquals(List.of(task), client.listTasks(7));
             when(taskManagement.updateStatus(7, 5, "BAD", "alice"))

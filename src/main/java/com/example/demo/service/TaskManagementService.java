@@ -16,17 +16,20 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class TaskManagementService {
     private static final Set<String> STATUSES = Set.of("TODO", "IN_PROGRESS", "IN_REVIEW", "DONE");
+    private static final Set<String> PRIORITIES = Set.of("LOW", "MEDIUM", "HIGH");
     private final ProjectRepository projects;
     private final ProjectMemberRepository members;
     private final TaskRepository tasks;
     private final ActivityService activity;
+    private final TaskNotificationService notifications;
 
     public TaskManagementService(ProjectRepository projects, ProjectMemberRepository members,
-                                 TaskRepository tasks, ActivityService activity) {
+                                 TaskRepository tasks, ActivityService activity, TaskNotificationService notifications) {
         this.projects = projects;
         this.members = members;
         this.tasks = tasks;
         this.activity = activity;
+        this.notifications = notifications;
     }
 
     private void requireProject(long projectId) throws TaskOperationException {
@@ -40,7 +43,7 @@ public class TaskManagementService {
                 && !"DONE".equals(task.getStatus());
         return new TaskData(task.getId(), task.getProjectId(), task.getTitle(), task.getStatus(), task.getKind(),
                 task.getAssigneeLogin(), task.getDeadline(), task.getGithubUrl(), task.getGithubNumber(),
-                task.getReviewer(), overdue);
+                task.getReviewer(), overdue, priorityOf(task));
     }
 
     @Transactional(readOnly = true)
@@ -52,8 +55,15 @@ public class TaskManagementService {
     @Transactional(rollbackFor = TaskOperationException.class)
     public TaskData create(long projectId, String title, String assignee, LocalDate deadline, String actor)
             throws TaskOperationException {
+        return createWithPriority(projectId, title, assignee, deadline, null, actor);
+    }
+
+    @Transactional(rollbackFor = TaskOperationException.class)
+    public TaskData createWithPriority(long projectId, String title, String assignee, LocalDate deadline, String priority, String actor)
+            throws TaskOperationException {
         requireProject(projectId);
         String login = validateFields(projectId, title, assignee);
+        String validatedPriority = validatePriority(priority == null ? "MEDIUM" : priority);
         Task task = new Task();
         task.setProjectId(projectId);
         task.setTitle(title.trim());
@@ -61,9 +71,22 @@ public class TaskManagementService {
         task.setStatus("TODO");
         task.setAssigneeLogin(login);
         task.setDeadline(deadline);
+        task.setPriority(validatedPriority);
         task = tasks.save(task);
+        notifications.assignmentChanged(task, null);
         activity.record(projectId, task.getId(), actor, "TASK_CREATED", "Created task " + task.getTitle());
         return snapshot(task);
+    }
+
+    private String priorityOf(Task task) {
+        return task.getPriority() == null && "TASK".equals(task.getKind()) ? "MEDIUM" : task.getPriority();
+    }
+
+    private String validatePriority(String priority) throws TaskOperationException {
+        if (!PRIORITIES.contains(priority)) {
+            throw new TaskOperationException(TaskOperationException.Reason.INVALID, "Invalid task priority");
+        }
+        return priority;
     }
 
     private String validateFields(long projectId, String title, String assignee) throws TaskOperationException {
@@ -94,15 +117,28 @@ public class TaskManagementService {
     @Transactional(rollbackFor = TaskOperationException.class)
     public TaskData edit(long projectId, long taskId, String title, String assignee, LocalDate deadline, String actor)
             throws TaskOperationException {
+        return editWithPriority(projectId, taskId, title, assignee, deadline, null, actor);
+    }
+
+    @Transactional(rollbackFor = TaskOperationException.class)
+    public TaskData editWithPriority(long projectId, long taskId, String title, String assignee, LocalDate deadline,
+                                     String priority, String actor) throws TaskOperationException {
         Task task = requireManualTask(projectId, taskId);
         String login = validateFields(projectId, title, assignee);
+        String validatedPriority = priority == null ? priorityOf(task) : validatePriority(priority);
         String trimmedTitle = title.trim();
         if (!trimmedTitle.equals(task.getTitle()) || !Objects.equals(login, task.getAssigneeLogin())
-                || !Objects.equals(deadline, task.getDeadline())) {
+                || !Objects.equals(deadline, task.getDeadline()) || !Objects.equals(validatedPriority, priorityOf(task))) {
+            String previousAssignee = task.getAssigneeLogin();
+            if (!Objects.equals(deadline, task.getDeadline()) || !TaskNotificationService.sameAssignee(login, previousAssignee)) {
+                task.setLastDeadlineNotice(null);
+            }
             task.setTitle(trimmedTitle);
             task.setAssigneeLogin(login);
             task.setDeadline(deadline);
+            task.setPriority(validatedPriority);
             tasks.save(task);
+            notifications.assignmentChanged(task, previousAssignee);
             activity.record(projectId, taskId, actor, "TASK_UPDATED", "Updated task " + trimmedTitle);
         }
         return snapshot(task);
@@ -116,6 +152,7 @@ public class TaskManagementService {
             throw new TaskOperationException(TaskOperationException.Reason.INVALID, "Invalid task status");
         }
         if (!status.equals(task.getStatus())) {
+            if ("DONE".equals(task.getStatus())) task.setLastDeadlineNotice(null);
             task.setStatus(status);
             tasks.save(task);
             activity.record(projectId, taskId, actor, "TASK_STATUS_CHANGED",

@@ -12,6 +12,7 @@ import com.example.demo.rmi.TaskData;
 import com.example.demo.service.ActivityService;
 import com.example.demo.service.ProjectAccessService;
 import com.example.demo.service.TaskManagementService;
+import com.example.demo.service.TaskNotificationService;
 import java.net.ServerSocket;
 import java.rmi.registry.LocateRegistry;
 import java.rmi.registry.Registry;
@@ -39,7 +40,7 @@ class TaskRmiControllerTest {
         imported.setProjectId(3L);
         imported.setKind("PULL_REQUEST");
         when(tasks.findById(42L)).thenReturn(Optional.of(imported));
-        GitHubRestController controller = new GitHubRestController(0, tasks, access);
+        GitHubRestController controller = new GitHubRestController(0, tasks, access, mock(TaskNotificationService.class));
         ResponseStatusException error = assertThrows(ResponseStatusException.class,
                 () -> controller.updateStatus(42, new GitHubRestController.StatusRequest("DONE"), principal));
         assertEquals(HttpStatus.BAD_REQUEST, error.getStatusCode());
@@ -66,7 +67,7 @@ class TaskRmiControllerTest {
         });
         when(tasks.findById(42L)).thenAnswer(invocation -> Optional.ofNullable(saved[0]));
         when(tasks.findByProjectId(3L)).thenAnswer(invocation -> saved[0] == null ? List.of() : List.of(saved[0]));
-        TaskManagementService service = new TaskManagementService(projects, members, tasks, activity);
+        TaskManagementService service = new TaskManagementService(projects, members, tasks, activity, mock(TaskNotificationService.class));
         GitHubServiceImpl implementation = new GitHubServiceImpl(projects, tasks, service, 0);
         int port;
         try (ServerSocket socket = new LoopbackSocketFactory().createServerSocket(0)) {
@@ -76,16 +77,23 @@ class TaskRmiControllerTest {
         try {
             registry = LocateRegistry.createRegistry(port, null, new LoopbackSocketFactory());
             registry.rebind(GitHubService.BIND_NAME, implementation);
-            GitHubRestController controller = new GitHubRestController(port, tasks, access);
-            var request = new GitHubRestController.TaskCreateRequest("Task", null, LocalDate.of(2030, 1, 1));
+            GitHubRestController controller = new GitHubRestController(port, tasks, access, mock(TaskNotificationService.class));
+            var request = new GitHubRestController.TaskCreateRequest("Task", null, LocalDate.of(2030, 1, 1), "HIGH");
             TaskData created = controller.createProjectTask(3, request, principal);
             assertEquals(42, created.id());
             assertEquals("TODO", created.status());
+            assertEquals("HIGH", created.priority());
             assertEquals("Task", controller.projectTasks(3, principal).get(0).title());
+            assertEquals("HIGH", controller.projectTasks(3, principal).get(0).priority());
             TaskData edited = controller.editProjectTask(3, 42,
-                    new GitHubRestController.TaskCreateRequest("Edited", null, null), principal);
+                    new GitHubRestController.TaskCreateRequest("Edited", null, null, null), principal);
             assertEquals("Edited", edited.title());
+            assertEquals("HIGH", edited.priority());
             assertNull(edited.deadline());
+            ResponseStatusException invalidPriority = assertThrows(ResponseStatusException.class,
+                    () -> controller.editProjectTask(3, 42,
+                            new GitHubRestController.TaskCreateRequest("Edited", null, null, "INVALID"), principal));
+            assertEquals(HttpStatus.BAD_REQUEST, invalidPriority.getStatusCode());
             TaskData updated = controller.updateProjectTaskStatus(3, 42,
                     new GitHubRestController.StatusRequest("DONE"), principal);
             assertEquals("DONE", updated.status());

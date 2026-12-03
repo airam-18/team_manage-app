@@ -20,7 +20,8 @@ class TaskManagementServiceTest {
     private final ProjectMemberRepository members = mock(ProjectMemberRepository.class);
     private final TaskRepository tasks = mock(TaskRepository.class);
     private final ActivityService activity = mock(ActivityService.class);
-    private final TaskManagementService service = new TaskManagementService(projects, members, tasks, activity);
+    private final TaskNotificationService notifications = mock(TaskNotificationService.class);
+    private final TaskManagementService service = new TaskManagementService(projects, members, tasks, activity, notifications);
 
     @Test
     void createsAssignedTaskAndRecordsActivity() throws Exception {
@@ -35,8 +36,29 @@ class TaskManagementServiceTest {
         assertEquals("Ship feature", result.title());
         assertEquals("TODO", result.status());
         assertEquals("TASK", result.kind());
+        assertEquals("MEDIUM", result.priority());
         assertEquals("alice", result.assigneeLogin());
         verify(activity).record(3L, 42L, "alice", "TASK_CREATED", "Created task Ship feature");
+        verify(notifications).assignmentChanged(any(Task.class), isNull());
+    }
+
+    @Test
+    void validatesPriorityAndPreservesItForOlderEdits() throws Exception {
+        when(projects.existsById(3L)).thenReturn(true);
+        when(tasks.save(any(Task.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        TaskData created = service.createWithPriority(3L, "Task", null, null, "HIGH", "alice");
+        assertEquals("HIGH", created.priority());
+        assertThrows(TaskOperationException.class, () -> service.createWithPriority(3L, "Task", null, null, "URGENT", "alice"));
+        Task existing = new Task();
+        existing.setProjectId(3L);
+        existing.setKind("TASK");
+        existing.setTitle("Task");
+        existing.setPriority("HIGH");
+        when(tasks.findById(42L)).thenReturn(Optional.of(existing));
+        assertEquals("HIGH", service.edit(3L, 42L, "Renamed", null, null, "alice").priority());
+        assertEquals("LOW", service.editWithPriority(3L, 42L, "Renamed", null, null, "LOW", "alice").priority());
+        assertThrows(TaskOperationException.class, () -> service.editWithPriority(3L, 42L, "Renamed", null, null, "INVALID", "alice"));
+        assertEquals("LOW", existing.getPriority());
     }
 
     @Test
@@ -89,6 +111,7 @@ class TaskManagementServiceTest {
         assertEquals("New title", result.title());
         assertEquals("alice", result.assigneeLogin());
         assertEquals(LocalDate.of(2030, 1, 1), result.deadline());
+        verify(notifications).assignmentChanged(task, null);
         verify(activity).record(3L, 42L, "alice", "TASK_UPDATED", "Updated task New title");
         assertThrows(TaskOperationException.class, () -> service.edit(3L, 42L, "Name", "outsider", null, "alice"));
     }

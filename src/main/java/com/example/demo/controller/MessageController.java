@@ -102,12 +102,12 @@ public class MessageController {
 
     @GetMapping("/messages/inbox")
     public List<Message> inbox(@AuthenticationPrincipal OAuth2User principal) {
-        return messages.findByRecipientLoginOrderByCreatedAtDesc(login(principal));
+        return messages.findByRecipientLoginIgnoreCaseOrderByCreatedAtDesc(login(principal));
     }
 
     @GetMapping("/messages/unread-count")
     public Map<String, Long> unread(@AuthenticationPrincipal OAuth2User principal) {
-        return Map.of("unread", messages.countByRecipientLoginAndReadAtIsNull(login(principal)));
+        return Map.of("unread", messages.countByRecipientLoginIgnoreCaseAndReadAtIsNull(login(principal)));
     }
 
     @GetMapping("/messages/with/{other}")
@@ -121,7 +121,7 @@ public class MessageController {
     @PostMapping("/messages/{id}/read")
     public Message markRead(@AuthenticationPrincipal OAuth2User principal, @PathVariable Long id) {
         Message m = messages.findById(id).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
-        if (!login(principal).equals(m.getRecipientLogin())) {
+        if (!login(principal).equalsIgnoreCase(m.getRecipientLogin())) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN);
         }
         if (m.getReadAt() == null) {

@@ -1,24 +1,28 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { api, safeUrl, type Me, type Project, type ProjectMemberInfo, type TaskItem } from '../api'
-import { deadlineState, formatDeadline, sortTasks, statuses, statusLabel, taskKind } from '../taskUtils'
+import { boardGroups, deadlineState, formatDeadline, priorities, priorityLabel, sortTasks, statuses, statusLabel, taskKind, taskPriority } from '../taskUtils'
 import { useCurrentDate } from '../useCurrentDate'
-
-interface ImportResult { members: number; issues: number; pullRequests: number }
+import TaskCalendar from './TaskCalendar'
+import GitHubImportPanel from './GitHubImportPanel'
 
 function ProjectTasks({ project, canManage, me }: { project: Project; canManage: boolean; me: Me }) {
   const qc = useQueryClient()
   const [title, setTitle] = useState('')
   const [assignee, setAssignee] = useState('')
   const [deadline, setDeadline] = useState('')
+  const [priority, setPriority] = useState('MEDIUM')
   const [message, setMessage] = useState('')
   const [taskMessage, setTaskMessage] = useState<{ text: string; error: boolean } | null>(null)
-  const [editing, setEditing] = useState<{ id: number; title: string; assignee: string; deadline: string } | null>(null)
+  const [editing, setEditing] = useState<{ id: number; title: string; assignee: string; deadline: string; priority: string } | null>(null)
   const [importMessage, setImportMessage] = useState('')
+  const [reviewImport, setReviewImport] = useState(false)
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState('all')
   const [assigneeFilter, setAssigneeFilter] = useState('all')
   const [deadlineFilter, setDeadlineFilter] = useState('all')
+  const [priorityFilter, setPriorityFilter] = useState('all')
+  const [view, setView] = useState<'board' | 'list' | 'calendar'>('board')
   const now = useCurrentDate()
   const id = project.id
 
@@ -42,11 +46,13 @@ function ProjectTasks({ project, canManage, me }: { project: Project; canManage:
       title: title.trim(),
       assigneeLogin: assignee || null,
       deadline: deadline || null,
+      priority,
     }),
     onSuccess: () => {
       setTitle('')
       setAssignee('')
       setDeadline('')
+      setPriority('MEDIUM')
       setMessage('Task created.')
       refresh()
     },
@@ -59,24 +65,15 @@ function ProjectTasks({ project, canManage, me }: { project: Project; canManage:
     onError: (error: Error) => setTaskMessage({ text: `Could not update task status: ${error.message}`, error: true }),
   })
   const edit = useMutation({
-    mutationFn: (values: { id: number; title: string; assignee: string; deadline: string }) =>
+    mutationFn: (values: { id: number; title: string; assignee: string; deadline: string; priority: string }) =>
       api.put<TaskItem>(`/api/projects/${id}/tasks/${values.id}`, {
         title: values.title.trim(),
         assigneeLogin: values.assignee || null,
         deadline: values.deadline || null,
+        priority: values.priority,
       }),
     onSuccess: () => { setEditing(null); setTaskMessage({ text: 'Task updated.', error: false }); refresh() },
     onError: (error: Error) => setTaskMessage({ text: `Could not update task: ${error.message}`, error: true }),
-  })
-  const importGithub = useMutation({
-    mutationFn: () => api.post<ImportResult>(`/api/github/projects/${id}/import`),
-    onSuccess: (result) => {
-      setImportMessage(`Imported ${result.issues} issues and ${result.pullRequests} pull requests; ${result.members} collaborators synced.`)
-      refresh()
-      qc.invalidateQueries({ queryKey: ['members', id] })
-      qc.invalidateQueries({ queryKey: ['teams'] })
-    },
-    onError: (error: Error) => setImportMessage(`GitHub import failed: ${error.message}`),
   })
   const allTasks = tasks.data ?? []
   const overdue = allTasks.filter((task) => deadlineState(task, now) === 'overdue').length
@@ -92,10 +89,15 @@ function ProjectTasks({ project, canManage, me }: { project: Project; canManage:
     const matchesAssignee = assigneeFilter === 'all'
       || (assigneeFilter === 'unassigned' ? !task.assigneeLogin : task.assigneeLogin?.toLowerCase() === assigneeFilter.slice(6).toLowerCase())
     const matchesDeadline = deadlineFilter === 'all' || deadlineState(task, now) === deadlineFilter
-    return matchesSearch && matchesStatus && matchesAssignee && matchesDeadline
+    const matchesPriority = priorityFilter === 'all' || (priorityFilter === 'unset' ? !taskPriority(task) : taskPriority(task) === priorityFilter)
+    return matchesSearch && matchesStatus && matchesAssignee && matchesDeadline && matchesPriority
   }))
-  const hasFilters = !!search || statusFilter !== 'all' || assigneeFilter !== 'all' || deadlineFilter !== 'all'
-  const clearFilters = () => { setSearch(''); setStatusFilter('all'); setAssigneeFilter('all'); setDeadlineFilter('all') }
+  const hasFilters = !!search || statusFilter !== 'all' || assigneeFilter !== 'all' || deadlineFilter !== 'all' || priorityFilter !== 'all'
+  const clearFilters = () => { setSearch(''); setStatusFilter('all'); setAssigneeFilter('all'); setDeadlineFilter('all'); setPriorityFilter('all') }
+  const startEditing = (task: TaskItem) => {
+    setEditing({ id: task.id, title: task.title ?? '', assignee: task.assigneeLogin ?? '', deadline: task.deadline ?? '', priority: taskPriority(task) ?? 'MEDIUM' })
+    setView('list')
+  }
 
   return (
     <>
@@ -125,6 +127,11 @@ function ProjectTasks({ project, canManage, me }: { project: Project; canManage:
             <label>Deadline
               <input type="date" value={deadline} onChange={(event) => setDeadline(event.target.value)} />
             </label>
+            <label>Priority
+              <select value={priority} onChange={(event) => setPriority(event.target.value)}>
+                {priorities.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+              </select>
+            </label>
             <button className="primary" disabled={!title.trim() || create.isPending}>{create.isPending ? 'Creating...' : 'Create task'}</button>
           </div>
         </form>
@@ -142,13 +149,20 @@ function ProjectTasks({ project, canManage, me }: { project: Project; canManage:
           </p>
         </div>
         {canManage && project.githubRepo && (
-          <button disabled={importGithub.isPending}
-            onClick={() => { setImportMessage(''); importGithub.mutate() }}>
-            {importGithub.isPending ? 'Importing...' : 'Import from GitHub'}
+          <button disabled={reviewImport} onClick={() => { setImportMessage(''); setReviewImport(true) }}>
+            Import from GitHub
           </button>
         )}
       </div>
-      {importMessage && <p role="status" className={importGithub.isError ? 'bad' : 'ok'}>{importMessage}</p>}
+      {importMessage && <p role="status" className="ok">{importMessage}</p>}
+      {reviewImport && <GitHubImportPanel projectId={id} onClose={() => setReviewImport(false)}
+        onImported={(result) => {
+          setReviewImport(false)
+          setImportMessage(`Imported ${result.issues} issues and ${result.pullRequests} pull requests; ${result.members} selected collaborators synced.`)
+          refresh()
+          qc.invalidateQueries({ queryKey: ['members', id] })
+          qc.invalidateQueries({ queryKey: ['teams'] })
+        }} />}
       {taskMessage && <p role="status" className={taskMessage.error ? 'bad' : 'ok'}>{taskMessage.text}</p>}
       <p className="muted">Imported issues and pull requests are read-only here; update them on GitHub.</p>
       {tasks.isLoading && <p>Loading tasks...</p>}
@@ -181,11 +195,67 @@ function ProjectTasks({ project, canManage, me }: { project: Project; canManage:
               <option value="none">No deadline</option>
             </select>
           </label>
+          <label>Priority
+            <select value={priorityFilter} onChange={(event) => setPriorityFilter(event.target.value)}>
+              <option value="all">Any priority</option>
+              {priorities.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+              <option value="unset">Not set</option>
+            </select>
+          </label>
           {hasFilters && <button type="button" className="task-clear" onClick={clearFilters}>Clear filters</button>}
         </div>
-        <div className="task-results"><span>{visibleTasks.length} of {allTasks.length} tasks</span><span>Open tasks by nearest deadline</span></div>
+        <div className="task-results"><span>{visibleTasks.length} of {allTasks.length} tasks · Nearest deadline first</span>
+          <div className="task-view-switch" aria-label="Task view">
+            <button type="button" aria-pressed={view === 'board'} onClick={() => setView('board')}>Board</button>
+            <button type="button" aria-pressed={view === 'list'} onClick={() => setView('list')}>List</button>
+            <button type="button" aria-pressed={view === 'calendar'} onClick={() => setView('calendar')}>Calendar</button>
+          </div>
+        </div>
+        {view === 'board' ? (
+          <div className="task-board" aria-label="Task board">
+            {boardGroups(visibleTasks).map((group) => (
+              <section className="task-column" key={group.status} aria-label={`${group.label} tasks`}>
+                <div className="task-column-heading"><h3>{group.label}</h3><span>{group.tasks.length}</span></div>
+                {group.tasks.map((task) => {
+                  const due = deadlineState(task, now)
+                  const taskPriorityValue = taskPriority(task)
+                  const href = safeUrl(task.githubUrl)
+                  return (
+                    <article className="task-board-card" key={task.id}>
+                      <div className="task-card-meta"><span className="task-type">{taskKind(task.kind)}</span>
+                        <span className={`task-priority task-priority-${taskPriorityValue?.toLowerCase() ?? 'unset'}`}>{priorityLabel(taskPriorityValue)}</span></div>
+                      <strong>{href ? <a href={href} target="_blank" rel="noreferrer">{task.title}</a> : task.title}</strong>
+                      {task.githubNumber != null && <small className="task-reference">GitHub #{task.githubNumber}</small>}
+                      <div className="task-card-details">
+                        <span>{task.assigneeLogin ?? 'Unassigned'}</span>
+                        <span className={`task-deadline task-deadline-${due}`}>{formatDeadline(task.deadline)}
+                          {due === 'overdue' && <small>Overdue</small>}
+                          {due === 'soon' && <small>Due soon</small>}</span>
+                      </div>
+                      {task.kind === 'TASK' ? (
+                        <div className="task-card-actions">
+                          <label>Move to
+                            <select aria-label={`Status for ${task.title}`} value={task.status ?? ''} disabled={update.isPending}
+                              onChange={(event) => { setTaskMessage(null); update.mutate({ taskId: task.id, status: event.target.value }) }}>
+                              {!statuses.some(([value]) => value === task.status) && <option value={task.status ?? ''}>{task.status ?? 'Unknown'}</option>}
+                              {statuses.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                            </select>
+                          </label>
+                          <button type="button" disabled={edit.isPending} onClick={() => startEditing(task)}>Edit</button>
+                        </div>
+                      ) : <small className="no">Update on GitHub</small>}
+                    </article>
+                  )
+                })}
+                {!group.tasks.length && <p className="task-column-empty">No tasks here</p>}
+              </section>
+            ))}
+          </div>
+        ) : view === 'calendar' ? (
+          <TaskCalendar tasks={visibleTasks} now={now} onEdit={startEditing} editDisabled={edit.isPending} />
+        ) : (
         <div className="task-table-wrap"><table className="task-table">
-          <thead><tr><th>Task</th><th>Type</th><th>Assignee</th><th>Deadline</th><th>Status</th><th>Actions</th></tr></thead>
+          <thead><tr><th>Task</th><th>Type</th><th>Assignee</th><th>Deadline</th><th>Priority</th><th>Status</th><th>Actions</th></tr></thead>
           <tbody>
             {visibleTasks.map((task) => {
               const href = safeUrl(task.githubUrl)
@@ -215,6 +285,12 @@ function ProjectTasks({ project, canManage, me }: { project: Project; canManage:
                   ) : <span className={`task-deadline task-deadline-${due}`}>{formatDeadline(task.deadline)}
                     {due === 'overdue' && <small>Overdue</small>}
                     {due === 'soon' && <small>Due soon</small>}</span>}</td>
+                  <td>{isEditing ? (
+                    <select aria-label="Task priority" value={editing.priority}
+                      onChange={(event) => setEditing({ ...editing, priority: event.target.value })}>
+                      {priorities.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                    </select>
+                  ) : <span className={`task-priority task-priority-${taskPriority(task)?.toLowerCase() ?? 'unset'}`}>{priorityLabel(taskPriority(task))}</span>}</td>
                   <td>
                     {task.kind === 'TASK' ? (
                       <select aria-label={`Status for ${task.title}`} value={task.status ?? ''}
@@ -233,19 +309,18 @@ function ProjectTasks({ project, canManage, me }: { project: Project; canManage:
                         <button disabled={edit.isPending} onClick={() => setEditing(null)}>Cancel</button>
                       </div>
                     ) : task.kind === 'TASK' && (
-                      <button disabled={edit.isPending} onClick={() => setEditing({
-                        id: task.id, title: task.title ?? '', assignee: task.assigneeLogin ?? '', deadline: task.deadline ?? '',
-                      })}>Edit</button>
+                      <button disabled={edit.isPending} onClick={() => startEditing(task)}>Edit</button>
                     )}
                   </td>
                 </tr>
               )
             })}
-            {!visibleTasks.length && <tr><td colSpan={6} className="task-empty">
+            {!visibleTasks.length && <tr><td colSpan={7} className="task-empty">
               {hasFilters ? 'No tasks match these filters. Try clearing them.' : 'No tasks yet. Create one above or import from GitHub.'}
             </td></tr>}
           </tbody>
         </table></div>
+        )}
         </>
       )}
     </>

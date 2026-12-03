@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
-import { api, ApiError, LOGIN_URL, logout, type Me } from './api'
+import { api, ApiError, LOGIN_URL, logout, type Me, type Message } from './api'
 import DashboardView from './views/DashboardView'
 import MessagesView from './views/MessagesView'
 import MyWorkView from './views/MyWorkView'
@@ -9,18 +9,20 @@ import AdminView from './views/AdminView'
 import TeamsView from './views/TeamsView'
 import TasksView from './views/TasksView'
 import WorkspaceNotifications from './WorkspaceNotifications'
+import NotificationsView from './views/NotificationsView'
 import './App.css'
 
-type Tab = 'dashboard' | 'tasks' | 'work' | 'messages' | 'projects' | 'teams' | 'admin'
+type Tab = 'dashboard' | 'tasks' | 'work' | 'messages' | 'notifications' | 'projects' | 'teams' | 'admin'
 
 const sections: Record<Tab, { title: string; description: string; icon: string }> = {
   dashboard: { title: 'Dashboard', description: 'A clear view of your projects and team progress.', icon: '01' },
   tasks: { title: 'Tasks', description: 'Organize work and keep your project moving.', icon: '02' },
   work: { title: 'My work', description: 'Keep track of your assignments and reviews.', icon: '03' },
   messages: { title: 'Messages', description: 'Stay connected with your team.', icon: '04' },
-  projects: { title: 'Projects', description: 'Manage your projects and GitHub repositories.', icon: '05' },
-  teams: { title: 'Teams', description: 'Bring the right people together.', icon: '06' },
-  admin: { title: 'Users', description: 'Manage access and roles across your workspace.', icon: '07' },
+  notifications: { title: 'Notifications', description: 'Catch up on messages and task updates.', icon: '05' },
+  projects: { title: 'Projects', description: 'Manage your projects and GitHub repositories.', icon: '06' },
+  teams: { title: 'Teams', description: 'Bring the right people together.', icon: '07' },
+  admin: { title: 'Users', description: 'Manage access and roles across your workspace.', icon: '08' },
 }
 
 export default function App() {
@@ -33,6 +35,12 @@ export default function App() {
   const unread = useQuery({
     queryKey: ['unread'],
     queryFn: () => api.get<{ unread: number }>('/api/messages/unread-count'),
+    enabled: !!me.data,
+    refetchInterval: 15000,
+  })
+  const inbox = useQuery({
+    queryKey: ['inbox'],
+    queryFn: () => api.get<Message[]>('/api/messages/inbox'),
     enabled: !!me.data,
     refetchInterval: 15000,
   })
@@ -65,7 +73,8 @@ export default function App() {
 
   const user = me.data
   const canManage = user.role === 'ADMIN' || user.role === 'TEAM_LEAD'
-  const tabs: Tab[] = ['dashboard', 'tasks', 'work', 'messages', 'projects', 'teams']
+  const tabs: Tab[] = ['dashboard', 'tasks', 'work', 'messages', 'notifications', 'projects', 'teams']
+  const unreadMessages = inbox.data?.filter((item) => !item.readAt && item.senderLogin !== 'system').length ?? 0
   if (user.role === 'ADMIN') tabs.push('admin')
 
   return (
@@ -81,7 +90,8 @@ export default function App() {
           {tabs.map((key) => (
             <button key={key} className={tab === key ? 'active' : ''} aria-current={tab === key ? 'page' : undefined} onClick={() => setTab(key)}>
               <span className="nav-icon">{sections[key].icon}</span>
-              {sections[key].title}{key === 'messages' && unread.data?.unread ? ` (${unread.data.unread})` : ''}
+              {sections[key].title}{key === 'messages' && unreadMessages ? ` (${unreadMessages})` : ''}
+              {key === 'notifications' && unread.data?.unread ? ` (${unread.data.unread})` : ''}
             </button>
           ))}
         </nav>
@@ -104,6 +114,7 @@ export default function App() {
           {tab === 'tasks' && <TasksView canManage={canManage} me={user} />}
           {tab === 'work' && <MyWorkView me={user} />}
           {tab === 'messages' && <MessagesView me={user} />}
+          {tab === 'notifications' && <NotificationsView navigate={setTab} />}
           {tab === 'projects' && <ProjectsView canManage={canManage} isAdmin={user.role === 'ADMIN'} />}
           {tab === 'teams' && <TeamsView canManage={canManage} />}
           {tab === 'admin' && <AdminView me={user} />}

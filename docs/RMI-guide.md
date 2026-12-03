@@ -58,8 +58,10 @@ API calls are not provided by RMI. This is the current design, not a claim that
 the entire application is distributed.
 
 The website's **Tasks** page creates local project tasks, optionally assigning
-them to a project member with a deadline. Task details and status can be edited
-there. The server checks project membership before calling RMI; the RMI service
+them to a project member with a deadline and priority. Task details and status
+can be edited there. Priority-aware create and edit operations are available
+over RMI; the original operations remain available and preserve priority on
+edits. The server checks project membership before calling RMI; the RMI service
 validates inputs and stores changes and activity together. GitHub issues and
 pull requests are displayed read-only on this page and must be updated on
 GitHub; an import may update their local representation.

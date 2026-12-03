@@ -22,7 +22,9 @@ class GitHubImportControllerTest {
         when(access.requireVisible(1L, user)).thenThrow(new ResponseStatusException(HttpStatus.FORBIDDEN));
 
         GitHubImportController controller = new GitHubImportController(importer, access);
-        assertThrows(ResponseStatusException.class, () -> controller.importProject(1L, principal));
+        assertThrows(ResponseStatusException.class, () -> controller.importProject(1L,
+                new GitHubImportController.ImportRequest("owner/repo", java.util.List.of()), principal));
+        assertThrows(ResponseStatusException.class, () -> controller.collaborators(1L, principal));
         verifyNoInteractions(importer);
     }
 }

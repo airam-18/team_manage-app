@@ -2,8 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { api, type ProjectDetails as Project } from '../api'
 import ProjectDetail from './ProjectDetail'
-
-interface ImportResult { members: number; issues: number; pullRequests: number }
+import GitHubImportPanel from './GitHubImportPanel'
 
 export default function ProjectsView({ canManage, isAdmin }: { canManage: boolean; isAdmin: boolean }) {
   const qc = useQueryClient()
@@ -12,6 +11,8 @@ export default function ProjectsView({ canManage, isAdmin }: { canManage: boolea
   const [secret, setSecret] = useState('')
   const [result, setResult] = useState<string>('')
   const [selected, setSelected] = useState<number | null>(null)
+  const [reviewProjectId, setReviewProjectId] = useState<number | null>(null)
+  const [resultError, setResultError] = useState(false)
 
   const projects = useQuery({ queryKey: ['projects'], queryFn: () => api.get<Project[]>('/api/projects') })
   const repos = useQuery({
@@ -33,22 +34,12 @@ export default function ProjectsView({ canManage, isAdmin }: { canManage: boolea
     onSuccess: (_response, id) => {
       setRepo('')
       setSecret('')
-      setResult('Repository connected. Importing collaborators, issues and pull requests...')
+      setResultError(false)
+      setResult('Repository connected. Review collaborators to import GitHub data.')
       refresh()
-      importer.mutate(id)
+      setReviewProjectId(id)
     },
-    onError: (e: Error) => setResult(`Connection failed: ${e.message}`),
-  })
-  const importer = useMutation({
-    mutationFn: (id: number) => api.post<ImportResult>(`/api/github/projects/${id}/import`),
-    onSuccess: (r) => {
-      setResult(`Imported ${r.members} members, ${r.issues} issues, ${r.pullRequests} pull requests.`)
-      refresh()
-    },
-    onError: (e: Error) => {
-      setResult(`Import failed: ${e.message}. If the repository is connected, use Import from GitHub to retry.`)
-      refresh()
-    },
+    onError: (e: Error) => { setResultError(true); setResult(`Connection failed: ${e.message}`) },
   })
 
   const selectedProject = projects.data?.find((p) => p.id === selected)
@@ -69,13 +60,13 @@ export default function ProjectsView({ canManage, isAdmin }: { canManage: boolea
                 {canManage && (
                   <>
                     {!p.githubRepo && (
-                      <button disabled={!repo || connect.isPending || importer.isPending} onClick={() => connect.mutate(p.id)}>
+                      <button disabled={!repo || connect.isPending || reviewProjectId !== null} onClick={() => connect.mutate(p.id)}>
                         Connect to {repo || 'repo (fill below)'}
                       </button>
                     )}
                     {p.githubRepo && (
-                      <button disabled={importer.isPending || connect.isPending} onClick={() => importer.mutate(p.id)}>
-                        {importer.isPending ? 'Importing…' : 'Import from GitHub'}
+                      <button disabled={connect.isPending || reviewProjectId !== null} onClick={() => { setResult(''); setReviewProjectId(p.id) }}>
+                        Import from GitHub
                       </button>
                     )}
                   </>
@@ -85,7 +76,14 @@ export default function ProjectsView({ canManage, isAdmin }: { canManage: boolea
           ))}
         </tbody>
       </table>
-      {result && <p className="ok">{result}</p>}
+      {result && <p className={resultError ? 'bad' : 'ok'} role="status">{result}</p>}
+      {reviewProjectId !== null && <GitHubImportPanel key={reviewProjectId} projectId={reviewProjectId}
+        onClose={() => setReviewProjectId(null)} onImported={(r) => {
+          setReviewProjectId(null)
+          setResultError(false)
+          setResult(`Synced ${r.members} selected collaborators, ${r.issues} issues, ${r.pullRequests} pull requests.`)
+          refresh()
+        }} />}
       {selectedProject && <ProjectDetail key={selectedProject.id} project={selectedProject} canManage={canManage} isAdmin={isAdmin} />}
 
       {canManage ? (
@@ -104,7 +102,7 @@ export default function ProjectsView({ canManage, isAdmin }: { canManage: boolea
             <input type="password" aria-label="Webhook secret (optional)" placeholder="Webhook secret (optional)" value={secret} onChange={(e) => setSecret(e.target.value)} />
           </div>
           <p className="no">
-            Then press “Connect” on a project above to import its GitHub data. Select the project name
+            Then press “Connect” on a project above and review collaborators before importing. Select the project name
             to link or create a team. For live GitHub updates, configure a webhook
             with the same secret and a publicly reachable URL ending in <code>/api/webhooks/github</code>.
             Select JSON and pull request and review events. Import works without a webhook.

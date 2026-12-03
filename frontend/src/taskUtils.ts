@@ -7,11 +7,40 @@ export const statuses = [
   ['DONE', 'Done'],
 ] as const
 
+export const priorities = [
+  ['HIGH', 'High'],
+  ['MEDIUM', 'Medium'],
+  ['LOW', 'Low'],
+] as const
+
+export function taskPriority(task: TaskItem): string | null {
+  return task.priority ?? (task.kind === 'TASK' ? 'MEDIUM' : null)
+}
+
+export function priorityLabel(priority: string | null): string {
+  return priorities.find(([value]) => value === priority)?.[1] ?? priority ?? 'Not set'
+}
+
+export function boardGroups(tasks: TaskItem[]) {
+  const groups = statuses.map(([status, label]) => ({
+    status, label, tasks: tasks.filter((task) => task.status === status),
+  }))
+  const other = tasks.filter((task) => !statuses.some(([status]) => status === task.status))
+  return other.length ? [...groups, { status: 'OTHER', label: 'Other', tasks: other }] : groups
+}
+
 export function localDate(date = new Date()): string {
   const year = date.getFullYear()
   const month = String(date.getMonth() + 1).padStart(2, '0')
   const day = String(date.getDate()).padStart(2, '0')
   return `${year}-${month}-${day}`
+}
+
+export function calendarDays(month: Date): Date[] {
+  const first = new Date(month.getFullYear(), month.getMonth(), 1, 12)
+  const mondayOffset = (first.getDay() + 6) % 7
+  return Array.from({ length: 42 }, (_, index) =>
+    new Date(first.getFullYear(), first.getMonth(), 1 - mondayOffset + index, 12))
 }
 
 export function deadlineState(task: TaskItem, now = new Date()): 'overdue' | 'soon' | 'later' | 'none' {

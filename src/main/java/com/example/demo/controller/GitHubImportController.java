@@ -16,6 +16,7 @@ import java.util.List;
 @RequestMapping("/api/github")
 public class GitHubImportController {
 
+    public record ImportRequest(String repoFullName, List<Long> collaboratorIds) {}
     private final GitHubImportService importer;
     private final ProjectAccessService access;
 
@@ -30,11 +31,20 @@ public class GitHubImportController {
         return importer.listRepos(current(principal));
     }
 
-    @PostMapping("/projects/{projectId}/import")
-    public ImportResult importProject(@PathVariable Long projectId, @AuthenticationPrincipal OAuth2User principal) {
+    @GetMapping("/projects/{projectId}/collaborators")
+    public GitHubImportService.CollaboratorPreview collaborators(@PathVariable Long projectId,
+                                                                  @AuthenticationPrincipal OAuth2User principal) {
         User user = current(principal);
         access.requireVisible(projectId, user);
-        return importer.importProject(projectId, user);
+        return importer.previewCollaborators(projectId, user);
+    }
+
+    @PostMapping("/projects/{projectId}/import")
+    public ImportResult importProject(@PathVariable Long projectId, @RequestBody ImportRequest request,
+                                      @AuthenticationPrincipal OAuth2User principal) {
+        User user = current(principal);
+        access.requireVisible(projectId, user);
+        return importer.importProject(projectId, user, request.repoFullName(), request.collaboratorIds());
     }
 
     private User current(OAuth2User principal) {

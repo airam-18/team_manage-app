@@ -51,9 +51,21 @@ public class GitHubServiceImpl extends UnicastRemoteObject implements GitHubServ
     }
 
     @Override
+    public TaskData createTaskWithPriority(long projectId, String title, String assignee, LocalDate deadline, String priority, String actor)
+            throws TaskOperationException {
+        return taskManagement.createWithPriority(projectId, title, assignee, deadline, priority, actor);
+    }
+
+    @Override
     public TaskData editTask(long projectId, long taskId, String title, String assignee, LocalDate deadline, String actor)
             throws TaskOperationException {
         return taskManagement.edit(projectId, taskId, title, assignee, deadline, actor);
+    }
+
+    @Override
+    public TaskData editTaskWithPriority(long projectId, long taskId, String title, String assignee, LocalDate deadline, String priority, String actor)
+            throws TaskOperationException {
+        return taskManagement.editWithPriority(projectId, taskId, title, assignee, deadline, priority, actor);
     }
 
     @Override

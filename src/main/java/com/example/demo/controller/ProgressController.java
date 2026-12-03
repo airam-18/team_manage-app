@@ -3,6 +3,7 @@ package com.example.demo.controller;
 import com.example.demo.model.ProjectMember;
 import com.example.demo.model.Task;
 import com.example.demo.model.User;
+import com.example.demo.model.Role;
 import com.example.demo.repository.ProjectMemberRepository;
 import com.example.demo.repository.TaskRepository;
 import com.example.demo.repository.UserRepository;
@@ -29,12 +30,13 @@ public class ProgressController {
 
     public record TaskItem(long id, Long projectId, String kind, Integer githubNumber, String title,
                            String status, String githubUrl, String assigneeLogin, String reviewer,
-                           LocalDate deadline, boolean overdue) {
+                           LocalDate deadline, boolean overdue, String priority) {
         static TaskItem of(Task t) {
             boolean overdue = t.getDeadline() != null && t.getDeadline().isBefore(LocalDate.now())
                     && !"DONE".equals(t.getStatus());
             return new TaskItem(t.getId(), t.getProjectId(), t.getKind(), t.getGithubNumber(), t.getTitle(),
-                    t.getStatus(), t.getGithubUrl(), t.getAssigneeLogin(), t.getReviewer(), t.getDeadline(), overdue);
+                    t.getStatus(), t.getGithubUrl(), t.getAssigneeLogin(), t.getReviewer(), t.getDeadline(), overdue,
+                    t.getPriority());
         }
     }
 
@@ -98,14 +100,19 @@ public class ProgressController {
     @GetMapping("/me/tasks")
     public MyTasks myTasks(@AuthenticationPrincipal OAuth2User principal) {
         Long id = ((Number) principal.getAttribute("appUserId")).longValue();
-        String login = users.findById(id)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED)).getLogin();
+        User user = users.findById(id)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED));
+        String login = user.getLogin();
+        var visibleProjects = members.findByLoginIgnoreCase(login).stream()
+                .map(ProjectMember::getProjectId).collect(Collectors.toSet());
         List<Task> all = tasks.findAll();
         List<TaskItem> assigned = all.stream()
-                .filter(t -> login.equals(t.getAssigneeLogin()) && !"DONE".equals(t.getStatus()))
+                .filter(t -> user.getRole() == Role.ADMIN || visibleProjects.contains(t.getProjectId()))
+                .filter(t -> login.equalsIgnoreCase(t.getAssigneeLogin()) && !"DONE".equals(t.getStatus()))
                 .map(TaskItem::of).toList();
         List<TaskItem> reviews = all.stream()
-                .filter(t -> login.equals(t.getReviewer()) && "IN_REVIEW".equals(t.getStatus()))
+                .filter(t -> user.getRole() == Role.ADMIN || visibleProjects.contains(t.getProjectId()))
+                .filter(t -> login.equalsIgnoreCase(t.getReviewer()) && "IN_REVIEW".equals(t.getStatus()))
                 .map(TaskItem::of).toList();
         return new MyTasks(assigned, reviews);
     }

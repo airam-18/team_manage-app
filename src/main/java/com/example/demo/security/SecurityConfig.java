@@ -26,6 +26,7 @@ public class SecurityConfig {
             .authorizeHttpRequests(auth -> auth
                 .requestMatchers("/api/webhooks/**", "/api/csrf").permitAll()
                 .requestMatchers("/api/users/**").hasRole("ADMIN")
+                .requestMatchers(HttpMethod.GET, "/api/github/projects/*/collaborators").hasAnyRole("ADMIN", "TEAM_LEAD")
                 .requestMatchers(HttpMethod.POST, "/api/projects/*/members").hasRole("ADMIN")
                 .requestMatchers(HttpMethod.POST, "/api/projects", "/api/projects/*/github/connect", "/api/projects/*/team",
                         "/api/github/projects/*/import", "/api/teams/**").hasAnyRole("ADMIN", "TEAM_LEAD")
