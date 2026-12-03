@@ -34,7 +34,6 @@ export default function MessagesView({ me }: { me: Me }) {
       setBody('')
       qc.invalidateQueries({ queryKey: ['thread', target] })
     },
-    onError: (e: Error) => alert(e.message),
   })
   const markRead = useMutation({
     mutationFn: (id: number) => api.post(`/api/messages/${id}/read`),
@@ -56,7 +55,7 @@ export default function MessagesView({ me }: { me: Me }) {
           <div key={m.id} className={`msg ${m.readAt ? '' : 'unread'}`}>
             <b>{m.senderLogin}</b>: {m.body}<small>{time(m)}</small>
             {!m.readAt && <> <button onClick={() => markRead.mutate(m.id)}>Mark read</button></>}
-            {m.senderLogin !== 'system' && <> <button onClick={() => setTarget(m.senderLogin)}>Reply</button></>}
+            {m.senderLogin !== 'system' && <> <button disabled={send.isPending} onClick={() => setTarget(m.senderLogin)}>Reply</button></>}
           </div>
         ))}
         {inbox.data && !inbox.data.length && <span className="no">No messages.</span>}
@@ -69,32 +68,37 @@ export default function MessagesView({ me }: { me: Me }) {
           className="grow"
           placeholder="GitHub login…"
           value={isChannel ? '' : target}
+          disabled={send.isPending}
           onChange={(e) => setTarget(e.target.value)}
         />
-        <select value={isChannel ? target : ''} onChange={(e) => setTarget(e.target.value)}>
+        <select value={isChannel ? target : ''} disabled={send.isPending} onChange={(e) => setTarget(e.target.value)}>
           <option value="">or project channel…</option>
           {projects.data?.map((p) => <option key={p.id} value={`project:${p.id}`}>{p.name ?? `#${p.id}`}</option>)}
         </select>
       </div>
       {thread.error && <p className="bad">{String(thread.error)}</p>}
       <div className="chat">
+        {!target && <span className="no">Choose a recipient or project channel to start a conversation.</span>}
+        {target && thread.isLoading && <span className="no">Loading conversation...</span>}
         {thread.data?.map((m) => (
           <div key={m.id} className="msg">
             <b>{m.senderLogin === me.login ? 'You' : m.senderLogin}</b>: {m.body}<small>{time(m)}</small>
           </div>
         ))}
+        {target && thread.data && thread.data.length === 0 && <span className="no">No messages in this conversation yet.</span>}
       </div>
       <form
         className="row"
         onSubmit={(e) => {
           e.preventDefault()
-          if (body.trim() && target) send.mutate()
+          if (body.trim() && target && !send.isPending) send.mutate()
         }}
       >
-        <input className="grow" placeholder="Write a message…" value={body} maxLength={4000}
+        <input className="grow" placeholder="Write a message…" value={body} maxLength={4000} disabled={send.isPending}
           onChange={(e) => setBody(e.target.value)} />
-        <button disabled={!body.trim() || !target || send.isPending}>Send</button>
+        <button disabled={!body.trim() || !target || send.isPending}>{send.isPending ? 'Sending...' : 'Send'}</button>
       </form>
+      {send.error && <p className="bad" role="alert">Could not send message: {send.error.message}</p>}
     </>
   )
 }

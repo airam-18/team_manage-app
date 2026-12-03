@@ -8,6 +8,7 @@ import ProjectsView from './views/ProjectsView'
 import AdminView from './views/AdminView'
 import TeamsView from './views/TeamsView'
 import TasksView from './views/TasksView'
+import WorkspaceNotifications from './WorkspaceNotifications'
 import './App.css'
 
 type Tab = 'dashboard' | 'tasks' | 'work' | 'messages' | 'projects' | 'teams' | 'admin'
@@ -69,6 +70,7 @@ export default function App() {
 
   return (
     <div className="app-shell">
+      <WorkspaceNotifications key={user.id} navigate={setTab} />
       <header className="topbar">
         <div className="brand">
           <img src="/logo.png" alt="" />
@@ -99,7 +101,7 @@ export default function App() {
             <p>{sections[tab].description}</p>
           </div>
           {tab === 'dashboard' && <DashboardView />}
-          {tab === 'tasks' && <TasksView canManage={canManage} />}
+          {tab === 'tasks' && <TasksView canManage={canManage} me={user} />}
           {tab === 'work' && <MyWorkView me={user} />}
           {tab === 'messages' && <MessagesView me={user} />}
           {tab === 'projects' && <ProjectsView canManage={canManage} />}

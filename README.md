@@ -72,3 +72,17 @@ Select the project name to link an existing team or create one. Imported project
 members are added to that team, including when a team is linked after import.
 Sync only adds members: it never removes existing team members. Unlink a team
 from all projects before deleting it.
+
+## Tasks and notifications
+
+The Tasks page can filter by status, assignee, deadline or search. Open tasks
+are shown in deadline order; overdue and due-soon counts use your browser's
+local date, with due soon meaning today through seven days from today.
+My work lists your open assignments and lets you change manual task statuses.
+GitHub issues and pull requests remain read-only in the task list.
+
+While the app is open, it checks for new direct inbox messages every 15 seconds
+and assignment or deadline changes every 30 seconds. Pop-ups link to Messages
+or My work. They are in-app notifications, not system notifications, and do
+not cover project-channel messages. They currently use the existing HTTP API,
+not RMI callbacks; messages and tasks remain available in their respective views.
