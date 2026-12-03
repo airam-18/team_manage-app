@@ -11,6 +11,7 @@ import com.example.demo.repository.UserRepository;
 import com.example.demo.service.ActivityService;
 import com.example.demo.service.ProjectAccessService;
 import com.example.demo.service.ProjectTeamService;
+import com.example.demo.service.TeamAccessService;
 import org.junit.jupiter.api.Test;
 import org.springframework.security.oauth2.core.user.OAuth2User;
 import org.springframework.web.server.ResponseStatusException;
@@ -24,6 +25,7 @@ class ProjectTeamControllerTest {
         ProjectRepository projects = mock(ProjectRepository.class);
         ProjectTeamService teams = mock(ProjectTeamService.class);
         ProjectAccessService access = mock(ProjectAccessService.class);
+        TeamAccessService teamAccess = mock(TeamAccessService.class);
         OAuth2User principal = mock(OAuth2User.class);
         User user = new User();
         user.setLogin("owner");
@@ -38,13 +40,14 @@ class ProjectTeamControllerTest {
         when(teams.createTeam("Example", "owner")).thenReturn(team);
         ProjectController controller = new ProjectController(projects, mock(ProjectMemberRepository.class),
                 mock(ActivityEventRepository.class), mock(ReviewRecordRepository.class),
-                mock(ActivityService.class), access, teams, mock(UserRepository.class));
+                mock(ActivityService.class), access, teams, mock(UserRepository.class), teamAccess);
 
         assertEquals(4L, controller.createTeam(principal, 1L, new ProjectController.CreateProjectTeam("Example")).getTeamId());
         verify(teams).syncMembers(project);
         assertThrows(ResponseStatusException.class,
                 () -> controller.createTeam(principal, 1L, new ProjectController.CreateProjectTeam("Another")));
         controller.assignTeam(principal, 1L, new ProjectController.TeamAssignment(5L));
+        verify(teamAccess).requireVisible(5L, user);
         verify(teams).requireTeam(5L);
         verify(teams, times(2)).syncMembers(project);
         assertEquals(5L, project.getTeamId());

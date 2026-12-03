@@ -14,6 +14,7 @@ import com.example.demo.repository.UserRepository;
 import com.example.demo.service.ActivityService;
 import com.example.demo.service.ProjectAccessService;
 import com.example.demo.service.ProjectTeamService;
+import com.example.demo.service.TeamAccessService;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -43,11 +44,12 @@ public class ProjectController {
     private final ProjectAccessService access;
     private final ProjectTeamService projectTeams;
     private final UserRepository users;
+    private final TeamAccessService teamAccess;
 
     public ProjectController(ProjectRepository projects, ProjectMemberRepository members,
                              ActivityEventRepository activity, ReviewRecordRepository reviews,
                              ActivityService activityLog, ProjectAccessService access, ProjectTeamService projectTeams,
-                             UserRepository users) {
+                             UserRepository users, TeamAccessService teamAccess) {
         this.projects = projects;
         this.members = members;
         this.activity = activity;
@@ -56,6 +58,7 @@ public class ProjectController {
         this.access = access;
         this.projectTeams = projectTeams;
         this.users = users;
+        this.teamAccess = teamAccess;
     }
 
     private User current(OAuth2User principal) {
@@ -82,7 +85,10 @@ public class ProjectController {
         Project p = new Project();
         p.setName(body.getName());
         p.setDescription(body.getDescription());
-        if (body.getTeamId() != null) projectTeams.requireTeam(body.getTeamId());
+        if (body.getTeamId() != null) {
+            teamAccess.requireVisible(body.getTeamId(), me);
+            projectTeams.requireTeam(body.getTeamId());
+        }
         p.setTeamId(body.getTeamId());
         p.setStartDate(body.getStartDate());
         p.setDueDate(body.getDueDate());
@@ -109,7 +115,10 @@ public class ProjectController {
         Project p = requireVisible(id, me);
         if (req.name() != null && !req.name().isBlank()) p.setName(req.name());
         p.setDescription(req.description());
-        if (req.teamId() != null) projectTeams.requireTeam(req.teamId());
+        if (req.teamId() != null) {
+            teamAccess.requireVisible(req.teamId(), me);
+            projectTeams.requireTeam(req.teamId());
+        }
         p.setTeamId(req.teamId());
         p.setStartDate(req.startDate());
         p.setDueDate(req.dueDate());
@@ -125,7 +134,10 @@ public class ProjectController {
                               @RequestBody TeamAssignment req) {
         User user = current(principal);
         Project project = requireVisible(id, user);
-        if (req.teamId() != null) projectTeams.requireTeam(req.teamId());
+        if (req.teamId() != null) {
+            teamAccess.requireVisible(req.teamId(), user);
+            projectTeams.requireTeam(req.teamId());
+        }
         project.setTeamId(req.teamId());
         project = projects.save(project);
         projectTeams.syncMembers(project);

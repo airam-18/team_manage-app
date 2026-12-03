@@ -67,6 +67,9 @@ public class MessageController {
         if (direct) {
             User recipient = users.findByLoginIgnoreCase(req.recipientLogin().trim())
                     .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Unknown recipient; they must sign in to the app first"));
+            if (!sharesMembership(me, recipient.getLogin())) {
+                throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Direct messages require a shared team or project");
+            }
             m.setRecipientLogin(recipient.getLogin());
         } else {
             if (!isMember(req.projectId(), me)) {
@@ -76,6 +79,17 @@ public class MessageController {
         }
 
         return messages.save(m);
+    }
+
+    private boolean sharesMembership(String first, String second) {
+        var teamIds = teamMembers.findByLoginIgnoreCase(first).stream()
+                .map(m -> m.getTeamId()).collect(java.util.stream.Collectors.toSet());
+        if (teamMembers.findByLoginIgnoreCase(second).stream().anyMatch(m -> teamIds.contains(m.getTeamId()))) {
+            return true;
+        }
+        var projectIds = members.findByLoginIgnoreCase(first).stream()
+                .map(m -> m.getProjectId()).collect(java.util.stream.Collectors.toSet());
+        return members.findByLoginIgnoreCase(second).stream().anyMatch(m -> projectIds.contains(m.getProjectId()));
     }
 
     @GetMapping("/messages/contacts")

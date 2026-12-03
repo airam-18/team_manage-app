@@ -12,21 +12,24 @@ import org.springframework.stereotype.Component;
 @Component
 public class GitHubSignInPolicy {
     private final boolean restricted;
+    private final boolean requireInitialAdmin;
     private final Long initialAdminId;
     private final Set<Long> allowedIds;
 
     public GitHubSignInPolicy(@Value("${app.github.restrict-sign-in:false}") boolean restricted,
+                              @Value("${app.github.require-initial-admin:false}") boolean requireInitialAdmin,
                               @Value("${app.github.initial-admin-id:}") String initialAdminId,
                               @Value("${app.github.allowed-ids:}") String allowedIds) {
         this.restricted = restricted;
+        this.requireInitialAdmin = requireInitialAdmin || restricted;
         this.initialAdminId = initialAdminId.isBlank() ? null : parseId(initialAdminId.trim());
         this.allowedIds = Arrays.stream(allowedIds.split(","))
                 .map(String::trim)
                 .filter(value -> !value.isEmpty())
                 .map(GitHubSignInPolicy::parseId)
                 .collect(Collectors.toUnmodifiableSet());
-        if (restricted && this.initialAdminId == null) {
-            throw new IllegalStateException("APP_GITHUB_INITIAL_ADMIN_ID is required when sign-in is restricted");
+        if (this.requireInitialAdmin && this.initialAdminId == null) {
+            throw new IllegalStateException("APP_GITHUB_INITIAL_ADMIN_ID is required when an initial administrator is required");
         }
     }
 
@@ -47,7 +50,7 @@ public class GitHubSignInPolicy {
     }
 
     public Role roleForNewUser(long githubId, boolean firstUser) {
-        if (firstUser && restricted && !Long.valueOf(githubId).equals(initialAdminId)) {
+        if (firstUser && requireInitialAdmin && !Long.valueOf(githubId).equals(initialAdminId)) {
             throw denied("The configured administrator must sign in first");
         }
         return firstUser ? Role.ADMIN : Role.DEVELOPER;

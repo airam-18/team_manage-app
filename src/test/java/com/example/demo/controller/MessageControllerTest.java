@@ -11,6 +11,7 @@ import com.example.demo.repository.UserRepository;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
+import org.springframework.http.HttpStatus;
 import org.springframework.security.oauth2.core.user.OAuth2User;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -39,6 +40,12 @@ class MessageControllerTest {
         User recipient = new User();
         recipient.setLogin("Alice");
         when(users.findByLoginIgnoreCase("alice")).thenReturn(Optional.of(recipient));
+        TeamMember senderTeam = new TeamMember();
+        senderTeam.setTeamId(10L);
+        TeamMember recipientTeam = new TeamMember();
+        recipientTeam.setTeamId(10L);
+        when(teams.findByLoginIgnoreCase("sender")).thenReturn(List.of(senderTeam));
+        when(teams.findByLoginIgnoreCase("Alice")).thenReturn(List.of(recipientTeam));
         when(messages.save(any(Message.class))).thenAnswer(invocation -> invocation.getArgument(0));
         Message message = controller.send(principal, new MessageController.SendRequest(" alice ", null, "hello"));
         assertEquals("Alice", message.getRecipientLogin());
@@ -52,6 +59,27 @@ class MessageControllerTest {
         assertEquals(List.of(message), controller.inbox(recipientPrincipal));
         when(messages.findById(3L)).thenReturn(Optional.of(message));
         assertNotNull(controller.markRead(recipientPrincipal, 3L).getReadAt());
+    }
+
+    @Test
+    void allowsSharedProjectButRejectsUnrelatedRecipients() {
+        signedInAs("sender");
+        User recipient = new User();
+        recipient.setLogin("Alice");
+        when(users.findByLoginIgnoreCase("alice")).thenReturn(Optional.of(recipient));
+        when(messages.save(any(Message.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        assertEquals(HttpStatus.FORBIDDEN, assertThrows(ResponseStatusException.class,
+                () -> controller.send(principal, new MessageController.SendRequest("alice", null, "hello"))).getStatusCode());
+        verify(messages, never()).save(any());
+
+        ProjectMember senderProject = new ProjectMember();
+        senderProject.setProjectId(20L);
+        ProjectMember recipientProject = new ProjectMember();
+        recipientProject.setProjectId(20L);
+        when(projects.findByLoginIgnoreCase("sender")).thenReturn(List.of(senderProject));
+        when(projects.findByLoginIgnoreCase("Alice")).thenReturn(List.of(recipientProject));
+        assertEquals("Alice", controller.send(principal,
+                new MessageController.SendRequest("alice", null, "hello")).getRecipientLogin());
     }
 
     @Test

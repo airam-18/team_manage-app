@@ -88,7 +88,7 @@ export default function MessagesView({ me }: { me: Me }) {
           {projects.data?.map((p) => <option key={p.id} value={`project:${p.id}`}>{p.name ?? `#${p.id}`}</option>)}
         </select>
       </div>
-      <p className="no">Members must sign in to the app before they can receive a direct message.</p>
+      <p className="no">Direct messages require a shared team or project, and the recipient must sign in first.</p>
       {thread.error && <p className="bad">{String(thread.error)}</p>}
       <div className="chat">
         {!target && <span className="no">Choose a recipient or project channel to start a conversation.</span>}

@@ -16,6 +16,7 @@ import com.example.demo.service.ProjectAccessService;
 import com.example.demo.service.ProjectTeamService;
 import com.example.demo.service.TaskManagementService;
 import com.example.demo.service.TaskNotificationService;
+import com.example.demo.service.TeamAccessService;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -38,7 +39,8 @@ class ProjectMemberControllerTest {
     private final User actor = new User();
     private final Project project = new Project();
     private final ProjectController controller = new ProjectController(projects, members,
-            mock(ActivityEventRepository.class), mock(ReviewRecordRepository.class), activity, access, teams, users);
+            mock(ActivityEventRepository.class), mock(ReviewRecordRepository.class), activity, access, teams, users,
+            mock(TeamAccessService.class));
 
     @BeforeEach
     void setUp() {

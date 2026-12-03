@@ -2,10 +2,16 @@ package com.example.demo.controller;
 
 import com.example.demo.model.Team;
 import com.example.demo.model.TeamMember;
+import com.example.demo.model.User;
+import com.example.demo.model.Role;
 import com.example.demo.repository.TeamMemberRepository;
 import com.example.demo.repository.TeamRepository;
 import com.example.demo.repository.ProjectRepository;
+import com.example.demo.service.ProjectAccessService;
+import com.example.demo.service.TeamAccessService;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.core.user.OAuth2User;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
@@ -24,11 +30,16 @@ public class TeamController {
     private final TeamRepository teams;
     private final TeamMemberRepository teamMembers;
     private final ProjectRepository projects;
+    private final ProjectAccessService access;
+    private final TeamAccessService teamAccess;
 
-    public TeamController(TeamRepository teams, TeamMemberRepository teamMembers, ProjectRepository projects) {
+    public TeamController(TeamRepository teams, TeamMemberRepository teamMembers, ProjectRepository projects,
+                          ProjectAccessService access, TeamAccessService teamAccess) {
         this.teams = teams;
         this.teamMembers = teamMembers;
         this.projects = projects;
+        this.access = access;
+        this.teamAccess = teamAccess;
     }
 
     private TeamView view(Team t) {
@@ -41,13 +52,18 @@ public class TeamController {
     }
 
     @GetMapping
-    public List<TeamView> list() {
-        return teams.findAll().stream().map(this::view).toList();
+    public List<TeamView> list(@AuthenticationPrincipal OAuth2User principal) {
+        User user = access.current(principal);
+        List<Team> visible = user.getRole() == Role.ADMIN
+                ? teams.findAll() : teams.findAllById(teamAccess.visibleTeamIds(user));
+        return visible.stream().map(this::view).toList();
     }
 
     @PostMapping
+    @Transactional
     @ResponseStatus(HttpStatus.CREATED)
-    public TeamView create(@RequestBody TeamRequest req) {
+    public TeamView create(@AuthenticationPrincipal OAuth2User principal, @RequestBody TeamRequest req) {
+        User user = access.current(principal);
         if (req.name() == null || req.name().isBlank()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "name required");
         }
@@ -56,12 +72,14 @@ public class TeamController {
         t.setDescription(req.description());
         t.setLeadLogin(req.leadLogin());
         t = teams.save(t);
+        if (user.getRole() != Role.ADMIN) addMember(t.getId(), user.getLogin());
         if (req.leadLogin() != null && !req.leadLogin().isBlank()) addMember(t.getId(), req.leadLogin());
         return view(t);
     }
 
     @PutMapping("/{id}")
-    public TeamView update(@PathVariable Long id, @RequestBody TeamRequest req) {
+    public TeamView update(@AuthenticationPrincipal OAuth2User principal, @PathVariable Long id, @RequestBody TeamRequest req) {
+        teamAccess.requireVisible(id, access.current(principal));
         Team t = find(id);
         if (req.name() != null && !req.name().isBlank()) t.setName(req.name().trim());
         t.setDescription(req.description());
@@ -70,7 +88,8 @@ public class TeamController {
     }
 
     @PostMapping("/{id}/members")
-    public TeamView addMember(@PathVariable Long id, @RequestBody MemberRequest req) {
+    public TeamView addMember(@AuthenticationPrincipal OAuth2User principal, @PathVariable Long id, @RequestBody MemberRequest req) {
+        teamAccess.requireVisible(id, access.current(principal));
         return view(addMember(id, req.login()));
     }
 
@@ -88,7 +107,8 @@ public class TeamController {
     }
 
     @DeleteMapping("/{id}/members/{login}")
-    public TeamView removeMember(@PathVariable Long id, @PathVariable String login) {
+    public TeamView removeMember(@AuthenticationPrincipal OAuth2User principal, @PathVariable Long id, @PathVariable String login) {
+        teamAccess.requireVisible(id, access.current(principal));
         Team t = find(id);
         teamMembers.findByTeamIdAndLogin(id, login).ifPresent(teamMembers::delete);
         return view(t);
@@ -96,7 +116,8 @@ public class TeamController {
 
     @DeleteMapping("/{id}")
     @Transactional
-    public void delete(@PathVariable Long id) {
+    public void delete(@AuthenticationPrincipal OAuth2User principal, @PathVariable Long id) {
+        teamAccess.requireVisible(id, access.current(principal));
         Team t = find(id);
         if (projects.existsByTeamId(id)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Unlink this team from its projects before deleting it");

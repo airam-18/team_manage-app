@@ -48,13 +48,16 @@ To deploy:
    `id` field. On an empty database, this account must sign in first and becomes
    administrator. For an existing database, use an existing administrator's ID;
    this setting does not change existing roles.
-5. Add teammates' numeric GitHub IDs to `APP_GITHUB_ALLOWED_IDS` in Render,
-   separated by commas (for example `123,456`). The administrator ID is always
-   allowed. Render must restart the service after changes. Only approved
-   accounts can sign in; adding an ID alone does not grant project membership.
-6. Open the Render URL and sign in with GitHub. Members use that same URL.
+5. Open the Render URL and sign in with GitHub. Anyone with a GitHub account
+   can sign in from any computer; new accounts are developers, not administrators.
+   Signing in alone does not grant project or team membership.
    The service uses Render's `RENDER_EXTERNAL_URL` as the post-login URL;
    set `FRONTEND_URL` explicitly if using a custom domain.
+
+If Render already has `APP_GITHUB_RESTRICT_SIGN_IN=true`, remove it or set it to
+`false` to allow all GitHub accounts. To opt back into an allowlist, set it to
+`true` and list approved numeric IDs in `APP_GITHUB_ALLOWED_IDS`, separated by
+commas. The configured administrator is always allowed.
 
 The local development profile still makes the first user administrator. Render
 requires the configured administrator to sign in first when the database is
@@ -77,12 +80,12 @@ Only repository collaborators are imported, not contributors; GitHub bot
 accounts are excluded. Outside collaborators with repository access are included.
 Select the project name to link an existing team or create one. Imported project
 members are added to that team, including when a team is linked after import.
-Sync only adds members: it never removes existing team members. Unlink a team
-from all projects before deleting it.
+Sync only adds members: it never removes existing team members. Administrators
+see all teams; other users see teams they belong to or that are linked to a
+project they belong to. Unlink a team from all projects before deleting it.
 
 Administrators can also add a registered app user under **Projects → project
-name → Members**. The user must sign in first (and be permitted by the Render
-allowlist). Adding a project member grants access to the project in this app,
+name → Members**. The user must sign in first. Adding a project member grants access to the project in this app,
 but does not grant access to the GitHub repository. Once added, they appear in
 the task assignee list. Existing linked teams are synchronized additively.
 
@@ -101,9 +104,9 @@ controls to navigate; tasks without a deadline are counted but not plotted.
 My work lists your open assignments and lets you change manual task statuses.
 GitHub issues and pull requests remain read-only in the task list.
 
-In Messages, choose a member of a shared team or project, or enter a GitHub login.
-Members who have not signed in cannot receive direct messages; the Render
-allowlist also determines who can sign in.
+In Messages, choose a member of a shared team or project, or enter their GitHub
+login. Direct messages can only be sent to a registered user who shares a team
+or project with you. Members who have not signed in cannot receive direct messages.
 
 The Notifications page keeps direct messages and task alerts in a persistent
 inbox. Marking an item read or dismissing it also marks the corresponding inbox message read;

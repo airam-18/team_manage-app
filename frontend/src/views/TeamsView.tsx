@@ -68,7 +68,7 @@ export default function TeamsView({ canManage }: { canManage: boolean }) {
             </div>
           )}
         </section>
-      )) : <p className="no">No teams yet.</p>}
+      )) : <p className="no">No teams available.</p>}
       {canManage && <p className="no">To link a team and add project members, open Projects, select the project name, choose its team and select Save team.</p>}
 
       {canManage && (
