@@ -104,7 +104,7 @@ export default function App() {
           {tab === 'tasks' && <TasksView canManage={canManage} me={user} />}
           {tab === 'work' && <MyWorkView me={user} />}
           {tab === 'messages' && <MessagesView me={user} />}
-          {tab === 'projects' && <ProjectsView canManage={canManage} />}
+          {tab === 'projects' && <ProjectsView canManage={canManage} isAdmin={user.role === 'ADMIN'} />}
           {tab === 'teams' && <TeamsView canManage={canManage} />}
           {tab === 'admin' && <AdminView me={user} />}
         </main>

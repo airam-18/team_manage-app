@@ -12,7 +12,7 @@ import {
 
 const ROLES: Me['role'][] = ['ADMIN', 'TEAM_LEAD', 'DEVELOPER', 'CODE_REVIEWER']
 
-export default function ProjectDetail({ project, canManage }: { project: ProjectDetails; canManage: boolean }) {
+export default function ProjectDetail({ project, canManage, isAdmin }: { project: ProjectDetails; canManage: boolean; isAdmin: boolean }) {
   const qc = useQueryClient()
   const id = project.id
   const [start, setStart] = useState(project.startDate ?? '')
@@ -21,11 +21,16 @@ export default function ProjectDetail({ project, canManage }: { project: Project
   const [teamChoice, setTeamChoice] = useState(project.teamId?.toString() ?? '')
   const [newTeamName, setNewTeamName] = useState(project.name ? `${project.name} team` : '')
   const [teamNotice, setTeamNotice] = useState('')
+  const [memberId, setMemberId] = useState('')
+  const [memberNotice, setMemberNotice] = useState('')
 
   const members = useQuery({ queryKey: ['members', id], queryFn: () => api.get<ProjectMemberInfo[]>(`/api/projects/${id}/members`) })
   const activity = useQuery({ queryKey: ['activity', id], queryFn: () => api.get<ActivityEvent[]>(`/api/projects/${id}/activity`) })
   const reviews = useQuery({ queryKey: ['reviews', id], queryFn: () => api.get<ReviewRecord[]>(`/api/projects/${id}/reviews`) })
   const teams = useQuery({ queryKey: ['teams'], queryFn: () => api.get<Team[]>('/api/teams') })
+  const appUsers = useQuery({ queryKey: ['users'], queryFn: () => api.get<Me[]>('/api/users'), enabled: isAdmin })
+  const availableUsers = appUsers.data?.filter((user) =>
+    !members.data?.some((member) => member.login.toLowerCase() === user.login.toLowerCase())) ?? []
 
   const onError = (e: Error) => alert(e.message)
   const save = useMutation({
@@ -44,6 +49,18 @@ export default function ProjectDetail({ project, canManage }: { project: Project
     mutationFn: (v: { login: string; role: string }) => api.put(`/api/projects/${id}/members/${v.login}/role`, { role: v.role }),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['members', id] }),
     onError,
+  })
+  const addMember = useMutation({
+    mutationFn: (userId: number) => api.post<ProjectMemberInfo>(`/api/projects/${id}/members`, { userId }),
+    onSuccess: (member) => {
+      setMemberId('')
+      setMemberNotice(`${member.login} was added to the project.`)
+      qc.invalidateQueries({ queryKey: ['members', id] })
+      qc.invalidateQueries({ queryKey: ['team', id] })
+      qc.invalidateQueries({ queryKey: ['teams'] })
+      qc.invalidateQueries({ queryKey: ['activity', id] })
+    },
+    onError: (e: Error) => setMemberNotice(`Could not add member: ${e.message}`),
   })
   const refreshTeams = () => {
     qc.invalidateQueries({ queryKey: ['projects'] })
@@ -108,7 +125,28 @@ export default function ProjectDetail({ project, canManage }: { project: Project
       {teamNotice && <p role="status">{teamNotice}</p>}
 
       <h3>Members</h3>
+      <p>Only project members can be assigned manual tasks. GitHub collaborators can also be added by importing the repository.</p>
       {members.error && <p className="bad">Could not load members: {members.error.message}</p>}
+      {isAdmin && (
+        <>
+          <form className="row" onSubmit={(event) => {
+            event.preventDefault()
+            if (memberId) { setMemberNotice(''); addMember.mutate(Number(memberId)) }
+          }}>
+            <label>Add an app user{' '}
+              <select value={memberId} onChange={(event) => setMemberId(event.target.value)}
+                disabled={appUsers.isLoading || !!appUsers.error || members.isLoading || !!members.error || addMember.isPending}>
+                <option value="">Select a user</option>
+                {availableUsers.map((user) => <option key={user.id} value={user.id}>{user.name ? `${user.name} (${user.login})` : user.login}</option>)}
+              </select>
+            </label>
+            <button disabled={!memberId || addMember.isPending || !!members.error}>Add to project</button>
+          </form>
+          <p className="muted">Users must sign in to the app first. Adding them here gives project access, not GitHub repository access.</p>
+          {appUsers.error && <p className="bad">Could not load app users: {appUsers.error.message}</p>}
+          {memberNotice && <p role="status" className={addMember.isError ? 'bad' : 'ok'}>{memberNotice}</p>}
+        </>
+      )}
       <table>
         <thead><tr><th>Login</th><th>Project role</th></tr></thead>
         <tbody>

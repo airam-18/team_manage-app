@@ -5,7 +5,7 @@ import ProjectDetail from './ProjectDetail'
 
 interface ImportResult { members: number; issues: number; pullRequests: number }
 
-export default function ProjectsView({ canManage }: { canManage: boolean }) {
+export default function ProjectsView({ canManage, isAdmin }: { canManage: boolean; isAdmin: boolean }) {
   const qc = useQueryClient()
   const [name, setName] = useState('')
   const [repo, setRepo] = useState('')
@@ -86,7 +86,7 @@ export default function ProjectsView({ canManage }: { canManage: boolean }) {
         </tbody>
       </table>
       {result && <p className="ok">{result}</p>}
-      {selectedProject && <ProjectDetail key={selectedProject.id} project={selectedProject} canManage={canManage} />}
+      {selectedProject && <ProjectDetail key={selectedProject.id} project={selectedProject} canManage={canManage} isAdmin={isAdmin} />}
 
       {canManage ? (
         <>

@@ -10,6 +10,7 @@ import com.example.demo.repository.ActivityEventRepository;
 import com.example.demo.repository.ProjectMemberRepository;
 import com.example.demo.repository.ProjectRepository;
 import com.example.demo.repository.ReviewRecordRepository;
+import com.example.demo.repository.UserRepository;
 import com.example.demo.service.ActivityService;
 import com.example.demo.service.ProjectAccessService;
 import com.example.demo.service.ProjectTeamService;
@@ -32,6 +33,7 @@ public class ProjectController {
     public record MemberRole(Role role) {}
     public record TeamAssignment(Long teamId) {}
     public record CreateProjectTeam(String name) {}
+    public record AddMember(Long userId) {}
 
     private final ProjectRepository projects;
     private final ProjectMemberRepository members;
@@ -40,10 +42,12 @@ public class ProjectController {
     private final ActivityService activityLog;
     private final ProjectAccessService access;
     private final ProjectTeamService projectTeams;
+    private final UserRepository users;
 
     public ProjectController(ProjectRepository projects, ProjectMemberRepository members,
                              ActivityEventRepository activity, ReviewRecordRepository reviews,
-                             ActivityService activityLog, ProjectAccessService access, ProjectTeamService projectTeams) {
+                             ActivityService activityLog, ProjectAccessService access, ProjectTeamService projectTeams,
+                             UserRepository users) {
         this.projects = projects;
         this.members = members;
         this.activity = activity;
@@ -51,6 +55,7 @@ public class ProjectController {
         this.activityLog = activityLog;
         this.access = access;
         this.projectTeams = projectTeams;
+        this.users = users;
     }
 
     private User current(OAuth2User principal) {
@@ -162,6 +167,35 @@ public class ProjectController {
     public List<ProjectMember> members(@AuthenticationPrincipal OAuth2User principal, @PathVariable Long id) {
         requireVisible(id, current(principal));
         return members.findByProjectId(id);
+    }
+
+    @PostMapping("/{id}/members")
+    @Transactional
+    @ResponseStatus(HttpStatus.CREATED)
+    public ProjectMember addMember(@AuthenticationPrincipal OAuth2User principal, @PathVariable Long id,
+                                   @RequestBody AddMember req) {
+        User actor = current(principal);
+        if (actor.getRole() != Role.ADMIN) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only administrators can add project members");
+        }
+        Project project = requireVisible(id, actor);
+        if (req.userId() == null) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "userId required");
+        User user = users.findById(req.userId())
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "App user not found"));
+        if (user.getLogin() == null || user.getLogin().isBlank()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "App user has no GitHub login");
+        }
+        if (members.findByProjectIdAndLoginIgnoreCase(id, user.getLogin()).isPresent()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "User is already a project member");
+        }
+        ProjectMember member = new ProjectMember();
+        member.setProjectId(id);
+        member.setLogin(user.getLogin());
+        member.setAvatarUrl(user.getAvatarUrl());
+        member = members.save(member);
+        projectTeams.syncMembers(project);
+        activityLog.record(id, null, actor.getLogin(), "MEMBER_ADDED", "Added " + user.getLogin() + " to the project");
+        return member;
     }
 
     @GetMapping("/{id}/activity")

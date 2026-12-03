@@ -7,6 +7,7 @@ import com.example.demo.repository.ActivityEventRepository;
 import com.example.demo.repository.ProjectMemberRepository;
 import com.example.demo.repository.ProjectRepository;
 import com.example.demo.repository.ReviewRecordRepository;
+import com.example.demo.repository.UserRepository;
 import com.example.demo.service.ActivityService;
 import com.example.demo.service.ProjectAccessService;
 import com.example.demo.service.ProjectTeamService;
@@ -37,7 +38,7 @@ class ProjectTeamControllerTest {
         when(teams.createTeam("Example", "owner")).thenReturn(team);
         ProjectController controller = new ProjectController(projects, mock(ProjectMemberRepository.class),
                 mock(ActivityEventRepository.class), mock(ReviewRecordRepository.class),
-                mock(ActivityService.class), access, teams);
+                mock(ActivityService.class), access, teams, mock(UserRepository.class));
 
         assertEquals(4L, controller.createTeam(principal, 1L, new ProjectController.CreateProjectTeam("Example")).getTeamId());
         verify(teams).syncMembers(project);

@@ -109,7 +109,7 @@ function ProjectTasks({ project, canManage, me }: { project: Project; canManage:
       )}
       <section className="detail task-form">
         <div className="task-form-heading"><div><span className="task-section-label">PLAN YOUR WORK</span>
-          <h2>Create a task</h2><p>Give the work an owner and a deadline.</p></div></div>
+          <h2>Create a task</h2><p>Give the work an owner and a deadline. Assignees must be project members.</p></div></div>
         <form onSubmit={(event) => { event.preventDefault(); if (title.trim()) { setMessage(''); create.mutate() } }}>
           <div className="task-fields">
             <label>Task title

@@ -73,6 +73,12 @@ members are added to that team, including when a team is linked after import.
 Sync only adds members: it never removes existing team members. Unlink a team
 from all projects before deleting it.
 
+Administrators can also add a registered app user under **Projects → project
+name → Members**. The user must sign in first (and be permitted by the Render
+allowlist). Adding a project member grants access to the project in this app,
+but does not grant access to the GitHub repository. Once added, they appear in
+the task assignee list. Existing linked teams are synchronized additively.
+
 ## Tasks and notifications
 
 The Tasks page can filter by status, assignee, deadline or search. Open tasks
